@@ -1,0 +1,98 @@
+MIT License
+
+Copyright (c) 2026 Sodium Options for Horizon contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Third-party notices
+===================
+Sodium Options for Horizon
+The MIT licence above applies only to original code by this project's contributors.
+Third-party artwork is reproduced unchanged under its own terms below.
+The names and project links in the menus identify compatibility and inspiration.
+The upstream authors do not sponsor or maintain this project.
+
+Horizon and its SDK are separate build and runtime dependencies.
+https://github.com/horizon-rust/horizon/tree/ee172b7b26ebc080a62d0914363e5e3c4de68c84
+Copyright (c) 2026 Ludovic Marie and the Horizon contributors
+Horizon is licensed under LGPL-3.0-or-later. No Horizon binaries are included.
+
+Mod Menu 22.0.0-rc.3
+https://github.com/TerraformersMC/ModMenu
+modmenu.png, configure-enabled.png, configure-focused.png, filters-enabled.png, filters-focused.png, mods-enabled.png, mods-focused.png
+
+MIT License
+
+Copyright (c) 2018-2020 Prospector
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+reeses-sodium-options-fabric-2.2.9-mc26.4.jar
+icon.png and reeses-sodium-options.png
+https://github.com/FlashyReese/reeses-sodium-options
+
+The MIT License (MIT)
+
+Copyright (c) 2021 FlashyReese
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar
+distanthorizons.png, dh-button.png
+
+Distant Horizons logos © 2024 by Pankakes are licensed under CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+https://gitlab.com/distant-horizons-team/distant-horizons
+Source files assets/distanthorizons/icon.png and assets/distanthorizons/textures/gui/button.png
+The Distant Horizons logo assets remain under CC BY-SA 4.0.
+
+No Java mod executables, shader packs, resource packs or game files are included.

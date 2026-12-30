@@ -1,0 +1,191 @@
+// The SDK exposes ordinary settings directly. Horizon-specific options are
+// applied through the same validation, save and refresh path as its own menu.
+fn head(game: &mut Game<'_>) {
+    use horizon_client::options_ui::{Event, Page};
+    if game.screen != Screen::Options
+        && game.title.is_some()
+        && let Some(id) = sodium_options::take_title_click()
+    {
+        if game
+            .title
+            .as_ref()
+            .is_some_and(|t| matches!(t.mode, horizon_client::title::Mode::Main))
+        {
+            game.audio.play_button_click();
+            match id {
+                "friends" => {
+                    if let Some(mode) = horizon_client::multiplayer::title_entry()
+                        && let Some(t) = &mut game.title
+                    {
+                        t.set_mode(horizon_client::title::Mode::Multiplayer(mode));
+                    }
+                }
+                "language" => game.open_options_at(true, Page::Language),
+                "accessibility" => game.open_options_at(true, Page::Accessibility),
+                "mods" => game.open_options_at(true, Page::Mods),
+                "options" => game.open_options(true),
+                "quit" if !game.options.split_guest => {
+                    if let Err(err) = game.begin_closing_save(true) {
+                        eprintln!("Quit: {err}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if sodium_options::take_mods_button() {
+        game.open_options_at(game.title.is_some(), Page::Mods);
+    }
+    if game.screen != Screen::Options {
+        sodium_options::left_options();
+        return;
+    }
+    let page = game.ui.options.page();
+    let name = match page {
+        Page::Video | Page::Graphics => "video",
+        Page::Mods => "mods",
+        Page::Main if !game.options.split_guest => "main",
+        Page::ShaderPacks => "iris",
+        _ => "other",
+    };
+    let request = sodium_options::request(name);
+    if request.click {
+        game.audio.play_button_click();
+    }
+    if !request.edits.is_empty() {
+        let mut next = game.settings.clone();
+        for (key, value) in request.edits {
+            let result: std::result::Result<(), String> = if let Some(key) = key.strip_prefix("g.")
+            {
+                horizon_client::graphics_ui::set_key(&mut next, key, &value)
+            } else if let Some(key) = key.strip_prefix("v.") {
+                next.with_option(key, &value).map(|updated| next = updated)
+            } else {
+                let on = value == "true";
+                match key {
+                    "x.threeDSkinLayers" => next.extras.three_d_skin_layers = on,
+                    "x.hideBlockParticles" => next.extras.hide_block_particles = on,
+                    "x.lodZoomDetail" => next.extras.lod_zoom_detail = on,
+                    _ => {
+                        sodium_options::rejected(key);
+                        return;
+                    }
+                }
+                Ok(())
+            };
+            if result.is_err() {
+                sodium_options::rejected(key);
+                return;
+            }
+        }
+        game.settings = next;
+        if game.handle_option_events(vec![Event::Changed]).is_err() {
+            sodium_options::rejected("display");
+            return;
+        }
+    }
+    if let Some(key) = request.shader {
+        if !key.is_empty() && !game.settings.shader_packs.iter().any(|p| p.key == key) {
+            sodium_options::rejected("shader pack");
+            return;
+        }
+        let events = game.ui.options.pick_shader_pack(&mut game.settings, key);
+        if let Err(err) = game.handle_option_events(events) {
+            eprintln!("Shader pack: {err}");
+            sodium_options::rejected("shader pack");
+            return;
+        }
+    }
+    if request.refresh {
+        if name == "iris" {
+            game.settings.shader_packs =
+                horizon_client::shader_pack_list::scan(&Game::shader_packs_dir());
+            sodium_options::shader_list(
+                game.settings
+                    .shader_packs
+                    .iter()
+                    .map(|p| {
+                        (
+                            p.key.clone(),
+                            p.file.clone(),
+                            !p.options.is_empty()
+                                || matches!(
+                                    p.kind,
+                                    horizon_client::shader_pack_list::Kind::Classic
+                                ),
+                        )
+                    })
+                    .collect(),
+                &game.settings.horizon.shader_pack,
+                &game.settings.extras.last_shader_pack,
+            );
+        }
+        let mut mods = Vec::new();
+        if name == "mods" {
+            game.list_native_mods();
+            let list = &game.settings.mods;
+            for (i, item) in list.installed.iter().enumerate() {
+                let title = list
+                    .info
+                    .get(&item.id)
+                    .map(|a| &a.name)
+                    .unwrap_or(&item.title);
+                mods.push(sodium_options::Installed {
+                    id: item.id.clone(),
+                    name: title.clone(),
+                    enabled: list.is_on(i),
+                    detail: item.problem.as_ref().unwrap_or(&item.description).clone(),
+                    config: item.native.as_ref().is_some_and(|p| !p.settings.is_empty()),
+                });
+            }
+        }
+        sodium_options::receive(
+            &game.settings.serialize(),
+            &game.settings.horizon.serialize(),
+            &game.settings.extras.serialize(),
+            mods,
+        );
+    }
+    if let Some(id) = request.open_config {
+        if let Some(index) = game.settings.mods.installed.iter().position(|x| x.id == id) {
+            game.ui.options.show(Page::NativeMod(index));
+        }
+    } else {
+        match request.go {
+            Some("back") => {
+                let events = game.ui.options.back(&mut game.settings);
+                if let Err(error) = game.handle_option_events(events) {
+                    eprintln!("Sodium Options: {error}");
+                }
+            }
+            Some("mod_folder") => {
+                if let Err(e) = game.handle_option_events(vec![Event::OpenModFolder]) {
+                    eprintln!("Mods folder: {e}");
+                }
+            }
+            Some("shader_packs") => game.ui.options.show(Page::ShaderPacks),
+            Some("shader_settings") => {
+                game.open_shader_options();
+                game.ui.options.show(Page::ShaderOptions);
+            }
+            Some("shader_folder") => {
+                if let Err(e) = game.handle_option_events(vec![Event::OpenShaderPackFolder]) {
+                    eprintln!("Shader folder: {e}");
+                }
+            }
+            Some("skin") => game.ui.options.show(Page::Skin),
+            Some("sound") => game.ui.options.show(Page::Sound),
+            Some("controls") => game.ui.options.show(Page::Controls),
+            Some("language") => game.ui.options.show(Page::Language),
+            Some("chat") => game.ui.options.show(Page::Chat),
+            Some("accessibility") => game.ui.options.show(Page::Accessibility),
+            Some("credits") => game.ui.options.show(Page::Credits),
+            Some("online") => game.ui.options.show(Page::Online),
+            Some("horizon") => game.ui.options.show(Page::Horizon),
+            Some("video") => game.ui.options.show(Page::Graphics),
+            Some("mods") => game.ui.options.show(Page::Mods),
+            Some("packs") => game.ui.options.show(Page::Packs),
+            _ => {}
+        }
+    }
+}

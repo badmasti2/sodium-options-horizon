@@ -1,0 +1,16 @@
+/.horizon/
+/target/
+/dist/
+/Cargo.lock
+__pycache__/
+*.pyc
+*.log
+*.hmod
+*.exe
+*.dll
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

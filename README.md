@@ -10,6 +10,8 @@ A standalone native client mod for [Horizon](https://github.com/horizon-rust/hor
 
 ## Installation
 
+The launcher package below is the simplest option for a new installation. For a separate Windows x64 setup with the native runtime already cached, download the [precompiled ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.0.0/sodium-options-horizon-1.0.0-windows-x64.zip) and follow [its own instructions](precompiled/README.md). It includes both compiled DLLs and the generated patch source. The [source ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.0.0/sodium-options-horizon-1.0.0-source.zip) includes the packaging tools and documentation.
+
 1. In [Horizon Launcher](https://playhorizon.dev/download), prepare an instance of `nightly-2026-12-24-ee172b7` using your own copy of Minecraft Java Edition. Close the game.
 2. Download `sodium_options.hmod` from Releases. Check its SHA-256 against `SHA256SUMS.txt`. On Windows, run `Get-FileHash .\sodium_options.hmod -Algorithm SHA256` in the download folder.
 3. Open the instance's game folder, the one containing `options.txt`. Put the archive in `horizon-native-mods`. Keep it zipped and install only one copy.

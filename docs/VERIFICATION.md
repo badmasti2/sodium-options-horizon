@@ -9,7 +9,16 @@
 | World session | Entered a temporary creative Overworld and opened video settings at 1280 × 720. The log reported one custom animation staged. The game exited cleanly. |
 | Personal icons | A separate private test confirmed the 20 PNG files matched the local reference package. It is excluded from release assets. |
 
-## Identity
+## Precompiled Windows ZIP
+
+The separate ZIP was extracted to a new directory and prepared with the pinned launcher's cached runtime. An offscreen Windows x64 session opened Mods, Options and Video Settings. A second session entered a temporary creative Overworld and opened Video Settings from the pause menu. Both exited with code 0 and a null smoke-report error. The world test logged a dropped guest leave notification during local server shutdown. Multiplayer was not tested.
+
+The loaded DLL hashes matched the manifest in both sessions. These hashes differ from a normal launcher build because the standalone DLLs were compiled with remapped paths.
+
+- `sodium_options.dll` — `d1180acd30ece26e378530422dea02062ccf3bb299abda37d6f0755b99c068c9`
+- `horizon_patch.dll` — `7020bd05b7ed06c16c4ccdec2bfedca6d030ae80ca20e959f405fa4033766507`
+
+## Launcher package identity
 
 - Public download SHA-256 — `493bcfb5837f30912f02655058a3da575a9b92a595b17301f3574e7008a7c845`
 - Launcher source fingerprint — `5da5a21e09ea9fc2615727f66ba53965e8382397ba39a48691d743bbd4e38054`

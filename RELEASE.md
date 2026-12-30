@@ -4,7 +4,15 @@ First standalone release for Windows x64, Horizon `nightly-2026-12-24-ee172b7` a
 
 Search video settings, browse installed mods and integrations, choose shaders and configure Horizon’s native distant terrain. This release also adds support for compatible animation properties and improves how Horizon handles skin layers and first-person sleeves.
 
-## Install
+## Downloads
+
+- **Precompiled Windows x64 ZIP** (`sodium-options-horizon-1.0.0-windows-x64.zip`) includes the two compiled libraries, generated patch source and setup script. Requires the matching native runtime already cached by Horizon Launcher. Extract into an empty folder and follow the [Windows instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v1.0.0/precompiled/README.md). It runs separately from the launcher.
+- **Source ZIP** (`sodium-options-horizon-1.0.0-source.zip`) includes the complete project, packaging scripts, instructions and tests.
+- **Launcher package** (`sodium_options.hmod`) is recommended for a new setup. The launcher compiles it locally.
+
+Check each download against `SHA256SUMS.txt`. Native libraries run with your account's permissions. Review the code and scripts before running them.
+
+## Install the launcher package
 
 1. Prepare the pinned nightly with [Horizon Launcher](https://playhorizon.dev/download) and close the game.
 2. Download `sodium_options.hmod`. Verify its SHA-256 against `SHA256SUMS.txt`.

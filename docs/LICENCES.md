@@ -32,6 +32,6 @@ The optional personal build reads only the exact icon entries and SHA-256 values
 
 ## Runtime and screenshots
 
-[Horizon](https://github.com/horizon-rust/horizon/tree/ee172b7b26ebc080a62d0914363e5e3c4de68c84) is a separate LGPL-3.0-or-later dependency. Horizon Launcher supplies its SDK, the mixin compiler and the native game. No client fork or compiled client library is part of this release.
+[Horizon](https://github.com/horizon-rust/horizon/tree/ee172b7b26ebc080a62d0914363e5e3c4de68c84) is an LGPL-3.0-or-later dependency. Horizon Launcher supplies its SDK, the mixin compiler and the native game. The separate Windows ZIP contains the mod DLL and a patch DLL with five modified Horizon functions. The generated patch source, Horizon notices, LGPL and GPL texts are in `patch-source`. MIT applies only to the project's original work. The client and runtime are supplied separately by the user.
 
 Screenshots document the public configuration running in Horizon. They show game assets and third-party interfaces that remain the property of their respective owners. The code licence does not grant rights to those assets. See the [Minecraft usage guidelines](https://www.minecraft.net/en-us/usage-guidelines).

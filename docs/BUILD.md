@@ -1,6 +1,6 @@
 # Build from source
 
-The deliverable is a source-only native mod. Python creates the archive. Horizon Launcher compiles it against a matching game and SDK the first time you enable it.
+The launcher .hmod contains native source. Python creates the archive. Horizon Launcher compiles it against a matching game and SDK the first time you enable it. The separate Windows ZIP contains precompiled libraries.
 
 ## Reproduce the public archive
 
@@ -35,6 +35,18 @@ horizon-launcher native-build --instance INSTANCE_ID --version nightly-2026-12-2
 ```
 
 See Horizon's [native mod guide](https://github.com/horizon-rust/horizon/blob/ee172b7b26ebc080a62d0914363e5e3c4de68c84/docs/modding/src/how-to/native-mods.md).
+
+## Build the Windows ZIP
+
+Use the public archive above in an isolated launcher home with only this mod enabled. After the launcher build, keep its staging files intact. Use the generated version directory under the launcher home as the argument.
+
+```powershell
+python precompiled/build.py "$env:APPDATA\horizon-launcher\versions\native-ee172b7-REPLACE_WITH_BUILD_SUFFIX"
+```
+
+The v1.0.0 packager checks the archive, staged sources and previous library hashes. It requires one matching launcher staging directory and the pinned SDK in that same launcher home. It recompiles both libraries with neutral source paths, records their new hashes, and writes the ZIP under `dist`. PE timestamps and compiler metadata can vary. Verify the published binary against its own checksum.
+
+See [precompiled setup](../precompiled/README.md) for the runtime requirements. The ZIP contains the exact generated patch source and notices. To change the mod, build a new .hmod and use the launcher build steps above. The release packager pins this version's source hash.
 
 ## Run the tests
 

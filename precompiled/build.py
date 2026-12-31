@@ -45,7 +45,7 @@ def sha(f):
 
 assert (
     sha(output / "sodium_options.hmod")
-    == "ad0e2abb63c013ae533c40cf5da4824879a711191ed9992cd5ab791775d2ee00"
+    == "f16de90b76f750d82175929592fc182a4281f382f51fb3472a55916f6cc06822"
 )
 with zipfile.ZipFile(output / "sodium_options.hmod") as z:
     for name in z.namelist():
@@ -194,7 +194,7 @@ runtime = {
 )
 shutil.copyfile(root / "precompiled/Prepare.ps1", bundle / "Prepare.ps1")
 shutil.copyfile(root / "precompiled/README.md", bundle / "README.md")
-archive = output / "sodium-options-horizon-1.1.1-windows-x64.zip"
+archive = output / "sodium-options-horizon-1.2.0-windows-x64.zip"
 with zipfile.ZipFile(archive, "w") as z:
     for f in sorted(bundle.rglob("*")):
         if not f.is_file():

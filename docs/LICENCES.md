@@ -49,3 +49,24 @@ The table records the upstream projects and versions used as references. An entr
 | [Smooth Scrolling Refurbished](https://github.com/JustAlittleWolf/SmoothScrollingRefurbished) | 1.11.1 | JustAlittleWolf | MIT |
 | [Smooth Swapping](https://github.com/Schauweg/Smooth-Swapping) | 0.9.11 | Schauweg, Riflusso | GNU LGPL 3.0 |
 | [Visuality](https://github.com/PinkGoosik/visuality) | 0.8.0+26.4 | PinkGoosik | MIT |
+
+## New reference projects in 1.2.0
+
+This is an independent implementation of the behaviors listed here. The Java projects below are references. No source or artwork from these fourteen projects is bundled. Their licences apply to their respective upstream projects. See the existing notices for AppleSkin and the earlier integrations.
+
+| Reference project | Maintainer | Upstream licence |
+| --- | --- | --- |
+| [Soul Fire'd](https://github.com/Crystal-Nest/soul-fire-d/tree/e8f3144f300dad329f4fa87b35215b3a14531881) | Crystal-Nest | Crystal Nest Community License v1 |
+| [Better Statistics Screen](https://github.com/TheCSDev/betterstats/tree/3cf71df88c5ca4a6c4cfafea88cb5ec749dc7ea2) | TheCSDev | TheCSDev custom licence |
+| [Better Advancements](https://github.com/way2muchnoise/BetterAdvancements/tree/45764197d929bd59524ae5fa7a42da6c5c6c0b5e) | way2muchnoise | Don’t Be a Jerk (non-commercial) |
+| [Simple Datapacks](https://github.com/BizCub/simple-datapacks/tree/c1debeae07734ecffd8285cf251df89562b5f1e7) | BizCub | MIT |
+| [Delete Worlds To Trash](https://github.com/Fuzss/delete-worlds-to-trash/tree/04b0f9acd074672ba8fe8d0356e27f77b204bda6) | Fuzss | MPL-2.0 |
+| [BetterF3](https://github.com/TreyRuffy/BetterF3/tree/d7c9ba60bad11e68dbfb7f1a210bb2c74e4bcc2f) | TreyRuffy | MIT |
+| [Cherished Worlds](https://github.com/illusivesoulworks/cherishedworlds/tree/e5a566e94fbb80d3a1b0ae4681f1566143a75f91) | illusivesoulworks | LGPL-3.0-or-later |
+| [FastQuit](https://github.com/contariaa/FastQuit/tree/8efed17360a89ca0b23d56a88830a2b3d535eeed) | contariaa | MIT |
+| [InvMove](https://github.com/PieKing1215/InvMove/tree/194f3f18b8aa6cf21def34066e1dd04e4c9fc0c6) | PieKing1215 | LGPL-3.0 |
+| [Mouse Tweaks](https://github.com/YaLTeR/MouseTweaks/tree/7b957a0174e3303f4e1a345d529b46874f61de89) | YaLTeR | BSD-3-Clause |
+| [Fancy Toasts](https://github.com/Bivrik/FancyToasts/tree/14efeeffb3dc25ed9c27b6a37669d7d37b92af31) | Bivrik | MIT |
+| [More Chat History](https://github.com/JackFred2/MoreChatHistory/tree/b5e8bd8a46f0ac2c458427f4682a5d55e7e4276a) | JackFred2 | CC0-1.0 |
+| [Sodium Dynamic Lights](https://github.com/txnimc/SodiumDynamicLights/tree/e8fac07765da4273c25c16bd508b09bbe90550cc) | txnimc | MIT |
+| [Status Effect Bars](https://github.com/A5b84/status-effect-bars/tree/c67ecb869a4c575137d2087cf7be4db92ec964a3) | A5b84 | LGPL-3.0 |

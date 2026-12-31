@@ -1,6 +1,6 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.2.0"
+version = "1.3.0"
 description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"
@@ -515,22 +515,9 @@ bindings = [
 
 [[native.module]]
 id = "sodium_debug"
-file = "crates/horizon-client/src/game.rs"
+file = "crates/horizon-client/src/game/interface/debug_lines.rs"
 name = "sodium_debug"
 source = "src/debug_view.rs"
-
-[[native.mixin]]
-id = "readable_debug"
-target = "horizon_client::game::debug_keys::Game<'_>::draw_debug_overlay_under"
-kind = "BEFORE_CALL"
-helper = "src/mixins/readable_debug.rs"
-selector = "hud_layout::paint"
-ordinal = 0
-require = 1
-bindings = [
- { name = "draws", ty = "&mut [hud_layout::GuiDraw]", value = "$local_mut:draws:0" },
- { name = "batch", ty = "&HudBatch", value = "&*batch" },
-]
 
 [[native.mixin]]
 id = "advancement_card"
@@ -775,4 +762,102 @@ bindings = [
  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
  { name = "camera", ty = "DVec3", value = "camera" },
  { name = "alpha", ty = "f64", value = "alpha" },
+]
+
+[[native.mixin]]
+id = "readable_debug"
+target = "horizon_client::game::debug_keys::Game<'_>::draw_debug_overlay_under"
+kind = "HEAD"
+helper = "src/mixins/readable_debug.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "size", ty = "[u32;2]", value = "size" },
+]
+
+[[native.mixin]]
+id = "f3_key"
+target = "horizon_client::game::debug_keys::Game<'_>::debug_key"
+kind = "HEAD"
+helper = "src/mixins/f3_key.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "key", ty = "KeyCode", value = "key" },
+ { name = "action", ty = "KeyAction", value = "action" },
+]
+
+[[native.mixin]]
+id = "f3_crosshair"
+target = "horizon_client::game::debug_keys::Game<'_>::debug_crosshair"
+kind = "HEAD"
+helper = "src/mixins/f3_crosshair.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "f3_bossbar"
+target = "horizon_client::game::dragon::Game<'_>::draw_boss_bars"
+kind = "HEAD"
+helper = "src/mixins/f3_bossbar.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "f3_sidebar"
+target = "horizon_client::game::scoreboard::Game<'_>::draw_scoreboard"
+kind = "HEAD"
+helper = "src/mixins/f3_sidebar.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "block_limits"
+target = "horizon_client::game::piston_carry_state::Game<'_>::live_block_entity_render"
+kind = "HEAD"
+helper = "src/mixins/block_limits.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "pos", ty = "[i32; 3]", value = "pos" },
+]
+
+[[native.mixin]]
+id = "cave_visibility"
+target = "horizon_client::game::Game<'_>::start_scene_occlusion"
+kind = "HEAD"
+helper = "src/mixins/cave_visibility.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "camera", ty = "glam::DVec3", value = "camera" },
+]
+
+[[native.mixin]]
+id = "cave_defer"
+target = "horizon_client::game::world_update::Game<'_>::advance_chunk_streaming"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/cave_defer.rs"
+selector = "self.cave_culling_decides()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "debug_sample"
+target = "horizon_client::game::debug_lines::Game<'_>::server_debug_lines"
+kind = "HEAD"
+helper = "src/mixins/debug_sample.rs"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "feet", ty = "[i32; 3]", value = "feet" },
 ]

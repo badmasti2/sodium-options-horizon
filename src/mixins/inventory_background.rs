@@ -1,8 +1,12 @@
 fn inventory_background(game: &Game<'_>) -> std::ops::ControlFlow<()> {
-    if matches!(
-        game.screen,
-        crate::game::Screen::Inventory | crate::game::Screen::Creative
-    ) && sodium_options::features::enabled("inv_background")
+    use sodium_options::features::enabled;
+    if enabled("inv_move")
+        && enabled("inv_background")
+        && match game.screen {
+            crate::game::Screen::Inventory => enabled("inv_normal"),
+            crate::game::Screen::Creative => enabled("inv_creative"),
+            _ => false,
+        }
     {
         return std::ops::ControlFlow::Break(());
     }

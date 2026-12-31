@@ -12,11 +12,22 @@ pub(super) struct Shaders {
 }
 
 impl Shaders {
-    pub(super) fn load(&mut self, packs: Vec<(String, String, bool)>, current: &str, last: &str) {
+    pub(super) fn load(
+        &mut self,
+        mut packs: Vec<(String, String, bool)>,
+        current: &str,
+        last: &str,
+    ) {
         let first = self.packs.is_empty();
         let added = self.added.take();
         let previous = self.selected.and_then(|i| self.packs.get(i));
         let key = if current.is_empty() { last } else { current };
+        match crate::features::number("iris_order") {
+            1 => packs.sort_by_cached_key(|p| p.1.to_lowercase()),
+            2 => packs.sort_by_cached_key(|p| std::cmp::Reverse(p.1.to_lowercase())),
+            3 => packs.sort_by_key(|p| p.0 != key),
+            _ => {}
+        }
         self.enabled = !current.is_empty();
         self.selected = added
             .as_ref()
@@ -196,7 +207,7 @@ impl Menu {
     }
 
     fn preview_button(&mut self, d: &mut dyn DrawContext, p: Point, w: f32, h: f32) {
-        if !self.shaders.in_world {
+        if !self.shaders.in_world || (!self.shaders.hidden && !self.on("m.iris_preview")) {
             return;
         }
         let gap = w * 0.5 - 154.;
@@ -233,11 +244,14 @@ impl Menu {
             fill(d, Rect(0., y, w, 1.), 0x66aaaaaa);
         }
         let count = self.shaders.packs.len();
+        let row = crate::features::number("iris_row") as f32;
+        let hint = self.on("m.iris_hint");
+        let items = if count == 0 { 20. } else { count as f32 * row };
         let scroll = &mut self.scroll[1];
-        scroll.layout(view, 4. + (count.max(1) + 2) as f32 * 20.);
+        scroll.layout(view, 24. + items + if hint { 20. } else { 0. });
         if self.shaders.center {
             if let Some(i) = self.shaders.selected {
-                scroll.set(32. + 20. * i as f64 - view.3 as f64 / 2.);
+                scroll.set(22. + row as f64 * (i as f64 + 0.5) - view.3 as f64 / 2.);
             }
             self.shaders.center = false;
         }
@@ -276,7 +290,7 @@ impl Menu {
                 );
             }
             for i in 0..count {
-                let b = Rect(left, y + 20. + 20. * i as f32, width, 20.);
+                let b = Rect(left, y + 20. + row * i as f32, width, row);
                 if b.bottom() <= view.1 || b.1 >= view.bottom() {
                     continue;
                 }
@@ -291,12 +305,21 @@ impl Menu {
                 }
                 let color = if !enabled && !over {
                     0xffa2a2a2
-                } else if enabled && key == &self.shaders.current {
+                } else if enabled && key == &self.shaders.current && self.on("m.iris_highlight") {
                     0xfffff263
                 } else {
                     WHITE
                 };
                 let limit = width - 8.;
+                let name = if self.on("m.iris_extensions") {
+                    name.as_str()
+                } else {
+                    name.rsplit_once('.')
+                        .filter(|(_, ext)| {
+                            ext.eq_ignore_ascii_case("hshader") || ext.eq_ignore_ascii_case("zip")
+                        })
+                        .map_or(name.as_str(), |(base, _)| base)
+                };
                 let name = crop(
                     d,
                     name,
@@ -307,20 +330,29 @@ impl Menu {
                     },
                 );
                 if over {
-                    iris_label(d, &name, cx - 2., b.1 + 4., color, true);
+                    iris_label(
+                        d,
+                        &name,
+                        cx - 2.,
+                        b.1 + (row * 0.5).floor() - 6.,
+                        color,
+                        true,
+                    );
                 } else {
-                    shadow(d, &name, Rect(left, b.1 - 2., width - 4., 20.), color);
+                    shadow(d, &name, Rect(left, b.1 - 2., width - 4., row), color);
                 }
                 self.add(b.intersect(view), Action::Pack(i));
             }
-            iris_label(
-                d,
-                "+ Drag and Drop Shader Packs to add",
-                cx - 2.,
-                y + 24. + count.max(1) as f32 * 20.,
-                GREY,
-                false,
-            );
+            if hint {
+                iris_label(
+                    d,
+                    "+ Drag and Drop Shader Packs to add",
+                    cx - 2.,
+                    y + 24. + items,
+                    GREY,
+                    false,
+                );
+            }
             let _ = d.pop_clip();
         }
         self.list_bar(d, 1);

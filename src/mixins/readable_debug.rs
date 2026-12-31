@@ -1,8 +1,12 @@
-fn readable_debug(draws: &mut [hud_layout::GuiDraw], batch: &HudBatch) {
-    if let Some(hud_layout::GuiDraw::Push(operations)) = draws.first()
-        && let Some(hud_layout::PoseOp::Scale(scale, _)) = operations.first()
+fn readable_debug(
+    game: &Game<'_>,
+    batch: &mut HudBatch,
+    size: [u32; 2],
+) -> std::ops::ControlFlow<()> {
+    if sodium_options::features::enabled("better_f3")
+        && crate::game::debug_lines::sodium_debug::draw_better_f3(game, batch, size)
     {
-        let width = (batch.width / scale).floor() as i32;
-        crate::game::sodium_debug::style(draws, width);
+        return std::ops::ControlFlow::Break(());
     }
+    std::ops::ControlFlow::Continue(())
 }

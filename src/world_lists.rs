@@ -176,6 +176,9 @@ pub fn tick(game: &mut Game<'_>) {
                         Ok(()) => {
                             t.worlds_changed();
                             t.open_by_id("world_select");
+                            if enabled("trash_report") {
+                                state.info("World moved to the Trash folder.");
+                            }
                         }
                         Err(e) => {
                             eprintln!("World Trash: {e}");
@@ -187,7 +190,13 @@ pub fn tick(game: &mut Game<'_>) {
             _ => {}
         }
         state.start(&t.saves, server);
-        if !enabled("cherished") {
+        if !enabled("cherished")
+            || !enabled(if server {
+                "star_servers"
+            } else {
+                "star_worlds"
+            })
+        {
             return;
         }
         match &mut t.mode {
@@ -198,7 +207,7 @@ pub fn tick(game: &mut Game<'_>) {
                         std::cmp::Reverse(entry.modified),
                     )
                 };
-                if !worlds.is_sorted_by_key(&key) {
+                if enabled("star_top") && !worlds.is_sorted_by_key(&key) {
                     let folder = selected
                         .and_then(|i| worlds.get(i))
                         .map(|w| w.folder.clone());
@@ -240,7 +249,8 @@ pub fn tick(game: &mut Game<'_>) {
                 held,
                 ..
             }) => {
-                if held.is_none()
+                if enabled("star_top")
+                    && held.is_none()
                     && !servers.is_sorted_by_key(|s| !state.pinned(&format!("server:{}", s.ip)))
                 {
                     let ip = selected.and_then(|i| servers.get(i)).map(|s| s.ip.clone());

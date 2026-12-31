@@ -1,6 +1,6 @@
 use crate::{
     ID, Installed, Request,
-    catalog::{BBE, DH, GROUPS, Kind, RAIL, Row},
+    catalog::{DH, GROUPS, Kind, RAIL, Row},
 };
 use mod_api::{ClientHost, DrawContext};
 use std::{collections::BTreeMap, time::Instant};
@@ -44,6 +44,9 @@ enum Action {
     Done,
     Track(usize),
     Select(usize),
+    Toggle(usize),
+    Defaults,
+    Debug(DebugAction),
     Configure(usize),
     Preview,
     Filter,
@@ -118,6 +121,7 @@ enum Drag {
 pub(super) struct Menu {
     pub(super) page: &'static str,
     pub(super) bypass: bool,
+    pub(super) recovery: Option<Rect>,
     pub(super) pending: Request,
     pub(super) values: BTreeMap<String, String>,
     pub(super) query: String,
@@ -130,7 +134,9 @@ pub(super) struct Menu {
     title_hits: Vec<(Rect, &'static str)>,
     pub(super) title_click: Option<&'static str>,
     reset_focus: Option<bool>,
+    reset_since: Option<Instant>,
     pub(super) shaders: Shaders,
+    debug_ui: DebugEditor,
     mod_filter: u8,
     advanced: bool,
     radius: Option<String>,
@@ -143,7 +149,7 @@ pub(super) struct Menu {
     pub(super) tab: usize,
     collapsed: u64,
     from_mods: bool,
-    jump: Option<usize>,
+    pub(super) jump: Option<usize>,
     picked: usize,
     focus: bool,
     search_match: usize,
@@ -162,7 +168,9 @@ impl Menu {
     }
     pub(super) fn on_page(&mut self, page: &'static str) {
         self.page = page;
+        self.recovery = None;
         self.reset_focus = None;
+        self.reset_since = (page == "reset_keys").then(Instant::now);
         self.query.clear();
         self.focus = false;
         self.search_match = 0;
@@ -171,14 +179,23 @@ impl Menu {
         self.error.clear();
         self.edits.clear();
         self.scroll = [Scroll::default(); 2];
-        self.bypass = false;
+        self.bypass = match page {
+            "mods" => !crate::features::enabled("mod_menu"),
+            "video" => self.jump.is_none() && !crate::features::enabled("sodium"),
+            "iris" => !crate::features::enabled("iris"),
+            _ => false,
+        };
         self.hovered = None;
         self.advanced = false;
         self.radius = None;
         if page == "video" {
             self.from_mods = self.jump.is_some();
             self.group = self.jump.take().unwrap_or(0);
-            self.tab = 0;
+            if self.group == crate::catalog::DEBUG {
+                self.debug_ui = DebugEditor::default();
+            }
+            // The Mod Menu gear opens Iris settings. The Shader Packs tab still opens the picker.
+            self.tab = usize::from(self.group == 4);
             self.collapsed &= !(1 << self.group);
         }
         if page == "mods" {
@@ -191,16 +208,15 @@ impl Menu {
         self.read_preferences = true;
     }
     pub(super) fn open_group(&mut self, group: usize) {
-        if group == 4 {
-            self.pending.go = Some("shader_packs");
-            return;
-        }
         self.jump = Some(group);
         self.pending.go = Some("video");
     }
     pub(super) fn receive(&mut self, v: &str, g: &str, x: &str, mods: Vec<Installed>) {
         self.installed = mods;
         self.values.retain(|k, _| k.starts_with("m."));
+        // Horizon omits the automatic override from its serialized settings.
+        self.values
+            .insert("g.forceGpuCulling".into(), "auto".into());
         for (prefix, source) in [("v.", v), ("g.", g), ("x.", x)] {
             for (key, value) in source.lines().filter_map(|line| line.split_once(':')) {
                 if !key.is_empty() && !key.starts_with("key_") {
@@ -227,14 +243,80 @@ impl Menu {
     }
     fn on(&self, key: &str) -> bool {
         match key {
+            "m.colors" | "m.icons" | "m.collapse" | "m.shift" | "m.tips" | "m.show_all"
+            | "m.coffee"
+                if self.get("m.reeses") == "false" && self.page == "video" && self.group != 7 =>
+            {
+                false
+            }
+            "grass" => !matches!(self.get("x.betterGrass"), "" | "off"),
             "lod" => self.get("g.lodDistance").parse::<u32>().unwrap_or(0) > 0,
-            "cache" => GROUPS[BBE].tabs[1].1.iter().any(|r| self.on(r.key)),
             _ => self.get(key) == "true",
+        }
+    }
+    fn visible_group(&self, group: usize) -> bool {
+        let key = GROUPS[group].switch;
+        (self.from_mods && group == self.group) || self.get(key).is_empty() || self.on(key)
+    }
+    fn toggle_group(&mut self, group: usize) {
+        let key = GROUPS[group].switch;
+        let enable = !self.on(key);
+        match key {
+            "lod" => {
+                if enable {
+                    self.edits.remove("m.lod_memory");
+                }
+                if !enable {
+                    self.saved_lod = Some(self.get("g.lodDistance").into());
+                    self.put("m.lod_memory", self.get("g.lodDistance").into());
+                }
+                let radius = self
+                    .saved_lod
+                    .as_deref()
+                    .unwrap_or_else(|| self.get("m.lod_memory"))
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .unwrap_or(128);
+                self.put("g.lodDistance", if enable { radius } else { 0 }.to_string());
+            }
+            "grass" => {
+                let modes = ["auto", "fast", "fancy"];
+                if !enable {
+                    let old = modes
+                        .iter()
+                        .position(|v| *v == self.get("x.betterGrass"))
+                        .unwrap_or(0);
+                    self.put("m.grass_memory", old.to_string());
+                }
+                let old = self
+                    .get("m.grass_memory")
+                    .parse::<usize>()
+                    .unwrap_or(0)
+                    .min(2);
+                if enable {
+                    self.edits.remove("m.grass_memory");
+                }
+                self.put(
+                    "x.betterGrass",
+                    if enable { modes[old] } else { "off" }.into(),
+                );
+            }
+            _ => self.put(key, enable.to_string()),
+        }
+    }
+    fn restore_page(&mut self) {
+        for row in GROUPS[self.group].tabs[self.tab].1 {
+            if let Some(name) = row.key.strip_prefix("m.")
+                && let Some(value) = crate::preference_default(name)
+            {
+                self.put(row.key, value);
+            }
         }
     }
     fn available(&self, row: Row) -> bool {
         match row.key {
-            "cache" | "lod" => true,
+            "lod" => true,
             "g.greedyMeshing" if self.on("v.ao") || self.get("v.biomeBlendRadius") != "0" => false,
             _ => matches!(row.kind, Kind::Link(_)) || self.values.contains_key(row.key),
         }
@@ -249,7 +331,17 @@ impl Menu {
     }
     fn number(&self, r: Row) -> i32 {
         let n = self.get(r.key).parse::<f64>().unwrap_or_default();
-        if matches!(r.key, "v.gamma" | "v.entityDistanceScaling") {
+        if matches!(
+            r.key,
+            "v.gamma"
+                | "v.entityDistanceScaling"
+                | "v.chatHeightFocused"
+                | "v.chatHeightUnfocused"
+                | "v.chatLineSpacing"
+                | "v.chatWidth"
+                | "v.chatOpacity"
+                | "v.chatScale"
+        ) {
             (n * 100.).round() as i32
         } else {
             n.round() as i32
@@ -258,7 +350,17 @@ impl Menu {
     fn set_number(&mut self, r: Row, n: i32) {
         if let Kind::Range(min, max, _, _) = r.kind {
             let n = n.clamp(min, max);
-            let value = if matches!(r.key, "v.gamma" | "v.entityDistanceScaling") {
+            let value = if matches!(
+                r.key,
+                "v.gamma"
+                    | "v.entityDistanceScaling"
+                    | "v.chatHeightFocused"
+                    | "v.chatHeightUnfocused"
+                    | "v.chatLineSpacing"
+                    | "v.chatWidth"
+                    | "v.chatOpacity"
+                    | "v.chatScale"
+            ) {
                 (n as f64 / 100.).to_string()
             } else {
                 n.to_string()
@@ -273,23 +375,18 @@ impl Menu {
         match r.kind {
             Kind::Check => {
                 let val = !self.on(r.key);
-                match r.key {
-                    "cache" => {
-                        for row in GROUPS[BBE].tabs[1].1 {
-                            self.put(row.key, val.to_string());
-                        }
-                    }
-                    "lod" => {
-                        if !val {
-                            self.saved_lod = Some(self.get("g.lodDistance").to_string());
-                        }
-                        let distance = if val {
-                            self.saved_lod.clone().unwrap_or_else(|| "128".into())
+                if val && matches!(r.key, "m.debug_tps" | "m.debug_ping") {
+                    self.put(
+                        if r.key == "m.debug_tps" {
+                            "m.debug_ping"
                         } else {
-                            "0".into()
-                        };
-                        self.put("g.lodDistance", distance);
-                    }
+                            "m.debug_tps"
+                        },
+                        "false".into(),
+                    );
+                }
+                match r.key {
+                    "lod" => self.toggle_group(DH),
                     _ => self.put(r.key, val.to_string()),
                 }
             }
@@ -311,6 +408,8 @@ impl Menu {
     fn apply(&mut self, host: &dyn ClientHost) {
         for (key, value) in std::mem::take(&mut self.edits) {
             if let Some(name) = key.strip_prefix("m.") {
+                self.pending.refresh_chat |= name == "chat_heads" || name.starts_with("head_");
+                self.pending.history |= matches!(name, "more_chat_history" | "history_size");
                 host.set_setting(ID, name, &value);
                 if let Ok(n) = value.parse::<i32>() {
                     crate::features::set_number(name, n);
@@ -366,6 +465,17 @@ impl Menu {
             return;
         }
         match action {
+            Action::Debug(a) => self.debug_press(host, a),
+            Action::Toggle(n) if !right => {
+                if self.picked != n {
+                    self.picked = n;
+                    self.scroll[1].set(0.);
+                }
+                self.toggle_group(n);
+                self.apply(host);
+            }
+            Action::Toggle(_) => return,
+            Action::Defaults => self.restore_page(),
             Action::CoffeeOff => {
                 host.set_setting(ID, "coffee", "false");
                 self.values.insert("m.coffee".into(), "false".into());
@@ -379,9 +489,10 @@ impl Menu {
             Action::Folder => self.pending.go = Some("mod_folder"),
             Action::Filter if right => self.bypass = true,
             Action::Filter => {
-                self.mod_filter = (self.mod_filter + 1) % 3;
+                self.mod_filter = (self.mod_filter + 1) % 5;
                 self.scroll[0].set(0.);
             }
+            Action::Go("reset_all") if !self.reset_ready() => return,
             Action::Go(id) => self.pending.go = Some(id),
             Action::Fov => {
                 self.drag = Some(Drag::Fov(rect));
@@ -541,7 +652,7 @@ impl Menu {
         } else {
             6.
         };
-        let smooth = self.on("m.scroll") && !self.on("m.reduced");
+        let smooth = self.on("m.scroll") && self.on("m.smooth_scrolling") && !self.on("m.reduced");
         for scroll in &mut self.scroll {
             if scroll.view.contains(p) {
                 if smooth && scroll.limit() > 0. && delta.abs() * speed >= 0.8 {
@@ -570,6 +681,9 @@ impl Menu {
     fn results(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         for (g, group) in GROUPS.iter().enumerate() {
+            if !self.visible_group(g) {
+                continue;
+            }
             for (t, &(_, rows)) in group.tabs.iter().enumerate() {
                 if rows.iter().any(|&r| self.matches(g, t, r)) {
                     out.push((g, t));
@@ -590,6 +704,10 @@ impl Menu {
     }
     pub(super) fn key(&mut self, host: &dyn ClientHost, key: &str, flags: u32) {
         let key = key.strip_prefix("key.keyboard.").unwrap_or(key);
+        if self.in_debug_menu() {
+            self.debug_key(host, key, flags);
+            return;
+        }
         if self.page == "reset_keys" {
             self.reset_key(key);
             return;
@@ -645,6 +763,11 @@ impl Menu {
                 self.filter();
             }
             "f" if flags & 2 != 0 => self.focus = true,
+            "space" if self.page == "mods" && !self.focus && self.picked < GROUPS.len() => {
+                self.toggle_group(self.picked);
+                self.apply(host);
+                self.pending.click = true;
+            }
             "enter" | "keypad.enter" => {
                 if self.page == "mods" {
                     self.configure(self.picked);
@@ -914,6 +1037,10 @@ impl Menu {
             self.mods(d, p, w, h);
             return;
         }
+        if self.in_debug_menu() {
+            self.debug_screen(d, p, w, h);
+            return;
+        }
         if self.is_lod() {
             self.lod(d, p, w, h);
             return;
@@ -947,7 +1074,8 @@ impl Menu {
                 self.add(r, action);
             }
         }
-        let special = self.group >= RAIL && (self.from_mods || self.query.is_empty());
+        let special = self.group >= RAIL
+            && (self.from_mods || (self.query.is_empty() && !self.on("m.show_all")));
         if special {
             self.scroll[0] = Scroll::default();
             let header = Rect(x, y, width, 20.);
@@ -1002,6 +1130,22 @@ impl Menu {
                 !dirty,
             );
         }
+        if self.error.is_empty()
+            && width >= 343.
+            && GROUPS[self.group].tabs[self.tab]
+                .1
+                .iter()
+                .any(|r| r.key.starts_with("m."))
+        {
+            self.button(
+                d,
+                p,
+                Rect(x + 69., fy, 65., 20.),
+                "Defaults",
+                Action::Defaults,
+                true,
+            );
+        }
         if !self.error.is_empty() {
             d.text(&self.error, [x + 70., fy + 6.], 0xffff7474, false);
         }
@@ -1017,7 +1161,8 @@ impl Menu {
             .fold(0f32, f32::max);
         let results = (!self.query.is_empty()).then(|| self.results());
         for (g, info) in GROUPS.iter().enumerate() {
-            if g >= RAIL && results.is_none() {
+            if (g >= RAIL && results.is_none() && !self.on("m.show_all")) || !self.visible_group(g)
+            {
                 continue;
             }
             if let Some(found) = &results
@@ -1048,7 +1193,11 @@ impl Menu {
         }
         let scroll = height > h;
         // Keep the full list aligned with the Java layout, even with fewer mods.
-        let minimum = if results.is_none() { 170. } else { 120. };
+        let minimum = if results.is_none() && self.on("m.reeses") {
+            self.get("m.rail_width").parse::<f32>().unwrap_or(170.)
+        } else {
+            120.
+        };
         let rail = (longest + if scroll { 32. } else { 24. })
             .max(minimum)
             .min((w * 0.35).floor().clamp(120., 220.));
@@ -1141,6 +1290,7 @@ impl Menu {
             Kind::Range(_, _, _, unit) => {
                 let n = self.number(row);
                 match (row.key, n) {
+                    (k, 0) if k.starts_with("m.bbe_") => "Unlimited".into(),
                     ("v.guiScale" | "g.workers", 0) => "Auto".into(),
                     ("g.uploadBudgetKiB" | "g.chunkUpdates", 0) | ("v.maxFps", 260) => {
                         "Unlimited".into()
@@ -1251,7 +1401,9 @@ impl Menu {
             if self.hovered.map(|h| h.0) != Some(row.key) {
                 self.hovered = Some((row.key, Instant::now()));
             }
-            if self.hovered.unwrap().1.elapsed().as_millis() >= 500 {
+            if self.hovered.unwrap().1.elapsed().as_millis()
+                >= self.get("m.tip_delay").parse().unwrap_or(500)
+            {
                 let [w, h] = d.size();
                 let lines = line_wrap(d, text, 168.);
                 let tw = (d.text_width(row.name) + 12.).max(180.).min(w - 6.);
@@ -1276,6 +1428,7 @@ impl Menu {
 }
 include!("screens.rs");
 include!("mods.rs");
+include!("debug_menu.rs");
 include!("lod.rs");
 include!("iris.rs");
 #[path = "world_menu.rs"]
@@ -1301,11 +1454,86 @@ mod tests {
     }
     use super::*;
     #[test]
+    fn independent_mod_switches_preserve_native_choices_and_have_registered_defaults() {
+        let mut names = std::collections::HashSet::new();
+        let mut s = Menu::default();
+        s.receive(
+            "",
+            "lodDistance:8192",
+            "dynamicLights:true\nthreeDSkinLayers:true\nbetterGrass:fast",
+            vec![],
+        );
+        for group in GROUPS {
+            assert!(names.insert(group.switch), "{}", group.name);
+            if let Some(key) = group.switch.strip_prefix("m.") {
+                assert_eq!(
+                    crate::preference_default(key).as_deref(),
+                    Some("true"),
+                    "{}",
+                    group.name
+                );
+                s.values.insert(group.switch.into(), "true".into());
+            }
+            for row in group.tabs.iter().flat_map(|t| t.1) {
+                if let Some(key) = row.key.strip_prefix("m.") {
+                    let def = crate::preference_default(key)
+                        .unwrap_or_else(|| panic!("unregistered {key}"));
+                    match row.kind {
+                        Kind::Check => assert!(def.parse::<bool>().is_ok(), "{key}"),
+                        Kind::Range(lo, hi, step, _) => {
+                            let n = def.parse::<i32>().unwrap();
+                            assert!((lo..=hi).contains(&n) && (n - lo) % step == 0, "{key}");
+                        }
+                        Kind::Choice(items) => assert!(items.iter().any(|v| v.0 == def), "{key}"),
+                        _ => panic!("{key}"),
+                    }
+                }
+            }
+        }
+        for (i, group) in GROUPS.iter().enumerate() {
+            assert!(s.on(group.switch), "{}", group.name);
+            s.toggle_group(i);
+            for other in GROUPS {
+                assert_eq!(
+                    s.on(other.switch),
+                    other.switch != group.switch,
+                    "{} -> {}",
+                    group.name,
+                    other.name
+                );
+            }
+            s.toggle_group(i);
+            assert!(s.edits.is_empty(), "{}: {:?}", group.name, s.edits);
+        }
+    }
+    #[test]
+    fn graphs_are_exclusive_and_defaults_only_stage_this_pages_mod_choices() {
+        let mut s = Menu::default();
+        s.group = crate::catalog::DEBUG;
+        let rows = GROUPS[s.group].tabs[0].1;
+        for r in rows {
+            if let Some(key) = r.key.strip_prefix("m.") {
+                s.values
+                    .insert(r.key.into(), crate::preference_default(key).unwrap());
+            }
+        }
+        for key in ["m.debug_tps", "m.debug_ping"] {
+            s.change(*rows.iter().find(|r| r.key == key).unwrap(), false);
+        }
+        assert!(!s.on("m.debug_tps") && s.on("m.debug_ping"));
+        s.put("g.lodDistance", "256".into());
+        s.put("m.head_hat", "false".into());
+        s.restore_page();
+        assert!(!s.on("m.debug_ping"));
+        assert_eq!(s.edits.len(), 2);
+        assert_eq!(s.get("g.lodDistance"), "256");
+    }
+    #[test]
     fn edits_reuse_live_values_and_lod_recovers_its_previous_radius() {
         let mut s = Menu::default();
         s.receive(
             "enableVsync:true",
-            "lodDistance:384\nblockEntityCacheSigns:true\nblockEntityCacheChests:false",
+            "lodDistance:384",
             "threeDSkinLayers:false",
             vec![],
         );
@@ -1320,14 +1548,9 @@ mod tests {
         assert_eq!(s.values["x.threeDSkinLayers"], "false");
     }
     #[test]
-    fn clouds_use_live_option_names_and_the_bbe_switch_targets_each_cache() {
+    fn clouds_use_live_names_and_a_missing_gpu_override_is_automatic() {
         let mut s = Menu::default();
-        s.receive(
-            "renderClouds:\"true\"",
-            "blockEntityCacheChests:true",
-            "",
-            vec![],
-        );
+        s.receive("renderClouds:\"true\"", "", "", vec![]);
         let clouds = GROUPS[0].tabs[1]
             .1
             .iter()
@@ -1337,13 +1560,9 @@ mod tests {
         assert_eq!(s.get(clouds.key), "false");
         s.change(*clouds, true);
         assert!(s.edits.is_empty());
-        s.change(GROUPS[BBE].tabs[0].1[0], false);
-        assert_eq!(s.edits.len(), 7);
-        assert!(
-            s.edits
-                .iter()
-                .all(|(k, v)| k.starts_with("g.blockEntityCache") && v == "false")
-        );
+        assert_eq!(s.get("g.forceGpuCulling"), "auto");
+        s.receive("", "forceGpuCulling:false", "", vec![]);
+        assert_eq!(s.get("g.forceGpuCulling"), "false");
     }
     #[test]
     fn partial_scroll_accumulates_and_clamps() {
@@ -1367,9 +1586,7 @@ mod tests {
                 assert!(!rows.is_empty());
                 for r in *rows {
                     assert!(
-                        r.key.contains('.')
-                            || matches!(r.key, "lod" | "cache")
-                            || matches!(r.kind, Kind::Link(_))
+                        r.key.contains('.') || r.key == "lod" || matches!(r.kind, Kind::Link(_))
                     );
                 }
             }

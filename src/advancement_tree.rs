@@ -69,7 +69,9 @@ pub fn zoom(g: &mut Game<'_>, amount: f32) {
         if s.zoom <= 0. || !hit(p, s.area) {
             return;
         }
-        let next = (s.zoom + amount * 0.1).clamp(0.35, 3.);
+        let step = number("adv_step") as f32 / 100.;
+        let next =
+            (s.zoom + amount * if enabled("adv_invert") { -step } else { step }).clamp(0.35, 3.);
         let ratio = (next / s.zoom) as f64;
         if let Some((x, y)) = g.adv_ui.scroll.as_mut() {
             *x = *x * ratio + f64::from(p.0 - s.area[0]) * (1. - ratio);
@@ -100,10 +102,14 @@ fn details(g: &Game<'_>, b: &mut HudBatch, i: usize, at: Instant, accent: u32) {
     for line in &mut lines {
         *line = line.clone().with_style(&Style::color(color));
     }
-    lines.extend(desc);
-    lines.push(
-        Text::literal(format!("{n} / {total} requirements")).with_style(&Style::color(color)),
-    );
+    if enabled("adv_descriptions") {
+        lines.extend(desc);
+    }
+    if enabled("adv_counts") {
+        lines.push(
+            Text::literal(format!("{n} / {total} requirements")).with_style(&Style::color(color)),
+        );
+    }
     let mode = number("adv_details");
     if mode < 2 {
         let has = |r: &Vec<String>| r.iter().any(|id| g.adv.progress.has(&a.id, id));
@@ -431,13 +437,18 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
             hit(cursor, s.done),
         );
         g.draw_screen_phase(b, horizon_client::screen_draw::RenderPhase::Foreground);
-        if let Some(i) = hovered {
+        if enabled("adv_tips")
+            && let Some(i) = hovered
+        {
             let at = s
                 .hover
                 .filter(|(id, _)| *id == i)
                 .map(|(_, t)| t)
                 .unwrap_or_else(Instant::now);
             s.hover = Some((i, at));
+            if at.elapsed().as_millis() < number("adv_delay") as u128 {
+                return;
+            }
             if enabled("adv_fade") {
                 b.fill(
                     a,
@@ -452,7 +463,9 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
         } else {
             s.hover = None;
         }
-        if let Some(t) = root_tip {
+        if enabled("adv_tips")
+            && let Some(t) = root_tip
+        {
             ui::tooltip(b, a, &[t], cursor);
         }
     });

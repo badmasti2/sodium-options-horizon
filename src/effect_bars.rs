@@ -41,27 +41,47 @@ fn bar(
         return;
     }
     let t = (left as f32 - g.clock.camera_fraction() as f32).max(0.) / peak.max(1) as f32;
-    let width = if inventory { 24. } else { 18. };
+    let area = if inventory { 24. } else { 18. };
+    let width = (area * sodium_options::features::number("bar_width") as f32 / 100.).round();
+    let thickness = sodium_options::features::number("bar_height") as f32;
     let top = if inventory { 3. } else { 2. };
     let height = if inventory { 32. } else { 24. };
     let y = y as f32
         + if enabled("bar_bottom") {
-            height - top - 1.
+            height - top - thickness
         } else {
             top
         };
-    let x = x as f32 + if inventory { 4. } else { 3. };
-    let color = if enabled("bar_color") {
+    let x = x as f32 + (area - width) * 0.5 + if inventory { 4. } else { 3. };
+    let color = if left <= 20 * sodium_options::features::number("bar_warn") {
+        0xff5555
+    } else if enabled("bar_color") {
         horizon_client_core::potions::effect(effect.id).map_or(0xffffff, |d| d.shown_color())
     } else {
         0xffffff
     };
     let filled = (t * width).round().clamp(0., width);
+    let alpha = (sodium_options::features::number("bar_opacity") as u32 * 255 / 100) << 24;
+    let reverse = enabled("bar_reverse");
     if filled > 0. {
-        draw.fill(&g.gui.atlas, x, y, filled, 1., 0xff000000 | color);
+        draw.fill(
+            &g.gui.atlas,
+            if reverse { x + width - filled } else { x },
+            y,
+            filled,
+            thickness,
+            alpha | (color & 0xffffff),
+        );
     }
-    if filled < width {
-        draw.fill(&g.gui.atlas, x + filled, y, width - filled, 1., 0x80000000);
+    if filled < width && enabled("bar_back") {
+        draw.fill(
+            &g.gui.atlas,
+            if reverse { x } else { x + filled },
+            y,
+            width - filled,
+            thickness,
+            0x80000000,
+        );
     }
 }
 

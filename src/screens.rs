@@ -199,6 +199,15 @@ impl Menu {
         );
     }
     pub(super) fn typed(&mut self, c: char) {
+        if self.in_debug_menu() {
+            if matches!(self.debug_ui.page, DebugPage::Color(_)) && c.is_ascii_hexdigit() {
+                if self.debug_ui.hex.len() == 6 {
+                    self.debug_ui.hex.clear();
+                }
+                self.debug_ui.hex.push(c.to_ascii_uppercase());
+            }
+            return;
+        }
         if self.is_lod() {
             if let Some(text) = &mut self.radius
                 && c.is_ascii_digit()
@@ -207,6 +216,9 @@ impl Menu {
                 text.push(c);
             }
         } else if matches!(self.page, "video" | "mods") {
+            if c.is_control() || (c == ' ' && !self.focus) || self.query.len() >= 256 {
+                return;
+            }
             self.query.push(c);
             self.filter();
         }
@@ -224,6 +236,11 @@ fn live_fov_uses_degrees() {
 }
 
 impl Menu {
+    fn reset_ready(&self) -> bool {
+        self.reset_since.is_some_and(|t| {
+            t.elapsed().as_millis() >= crate::features::number("reset_delay") as u128
+        })
+    }
     fn confirm_reset(&mut self, d: &mut dyn DrawContext, p: Point, w: f32, h: f32) {
         let x = (w * 0.5).floor();
         let y = (h * 0.5).floor() - 34.;
@@ -244,15 +261,30 @@ impl Menu {
             (true, "Continue", "reset_all", x - 4. - width),
             (false, "Cancel", "cancel_reset", x + 4.),
         ] {
+            let active = !confirm || self.reset_ready();
+            let left = if crate::features::enabled("reset_flip") {
+                2. * x - left - width
+            } else {
+                left
+            };
             let rect = Rect(left, y + 52., width, 20.);
             frame(
                 d,
                 rect,
                 rect.contains(p) || self.reset_focus == Some(confirm),
-                true,
+                active,
             );
-            shadow(d, label, rect, WHITE);
-            self.add(rect, Action::Go(action));
+            let color = if !active {
+                GREY
+            } else if confirm && crate::features::enabled("reset_warning") {
+                0xffff5555
+            } else {
+                WHITE
+            };
+            shadow(d, label, rect, color);
+            if active {
+                self.add(rect, Action::Go(action));
+            }
         }
     }
 
@@ -263,11 +295,11 @@ impl Menu {
         let confirm = match key {
             "escape" => false,
             "left" => {
-                self.reset_focus = Some(true);
+                self.reset_focus = Some(!crate::features::enabled("reset_flip"));
                 return;
             }
             "right" => {
-                self.reset_focus = Some(false);
+                self.reset_focus = Some(crate::features::enabled("reset_flip"));
                 return;
             }
             "tab" => {
@@ -283,6 +315,9 @@ impl Menu {
             }
             _ => return,
         };
+        if confirm && (!crate::features::enabled("reset_keyboard") || !self.reset_ready()) {
+            return;
+        }
         self.pending.go = Some(if confirm { "reset_all" } else { "cancel_reset" });
         self.pending.click = key != "escape";
     }

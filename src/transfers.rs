@@ -40,6 +40,11 @@ pub fn start(id: &str, slots: usize) {
     MOVES.with_borrow_mut(|m| {
         let previous = m.last.replace(Instant::now());
         m.recording = enabled("swapping")
+            && enabled(match id {
+                "inventory" => "swap_inventory",
+                "creative_inventory" => "swap_creative",
+                _ => "swap_container",
+            })
             && (slots > 0 || matches!(id, "inventory" | "creative_inventory" | "container"));
         if !m.recording || m.id != id || previous.is_none_or(|t| t.elapsed().as_millis() > 300) {
             m.prev.clear();
@@ -140,8 +145,10 @@ impl Moves {
         self.recording = false;
         let now = Instant::now();
         self.changes(now);
+        let duration = sodium_options::features::number("swap_time") as f32;
+        let curve = sodium_options::features::number("swap_curve");
         self.active.retain(|mv| {
-            let progress = now.duration_since(mv.start).as_secs_f32() / 0.5;
+            let progress = now.duration_since(mv.start).as_secs_f32() * 1000. / duration;
             if progress >= 1. {
                 return false;
             }
@@ -154,6 +161,14 @@ impl Moves {
             };
             let Some(vs) = batch.vertices.get_mut(tile.vertices.clone()) else {
                 return false;
+            };
+            if mv.amount < tile.stack.count && !enabled("swap_partial") {
+                return false;
+            }
+            let progress = match curve {
+                1 => 1. - (1. - progress).powi(3),
+                2 => progress * progress * (3. - 2. * progress),
+                _ => progress,
             };
             let [x, y] = tile.pos;
             let dx = (mv.from[0] - x) * (1. - progress);

@@ -1,4 +1,50 @@
 impl Menu {
+    pub(super) fn recovery_button(&mut self, d: &mut dyn DrawContext, p: Point) {
+        // Horizon reserves 304px in the center for the two footer buttons.
+        let [w, h] = d.size();
+        let rect = if w >= 480. {
+            Rect(4., h - 27., 80., 20.)
+        } else {
+            Rect((w * 0.5 - 40.).floor(), h - 37., 80., 10.)
+        };
+        self.recovery = Some(rect);
+        if rect.3 == 20. {
+            frame(d, rect, rect.contains(p), true);
+        }
+        shadow(
+            d,
+            "Integrations",
+            rect,
+            if rect.contains(p) { ACCENT } else { WHITE },
+        );
+    }
+    fn mod_switch(&mut self, d: &mut dyn DrawContext, p: Point, group: usize, b: Rect, clip: Rect) {
+        let on = self.on(GROUPS[group].switch);
+        let hit = b.intersect(clip);
+        if hit.2 <= 0. || hit.3 <= 0. {
+            return;
+        }
+        self.add(hit, Action::Toggle(group));
+        let track = Rect(b.0 + 2., b.1 + ((b.3 - 12.) / 2.).floor(), 24., 12.);
+        fill(d, track, if on { 0xff12674f } else { 0xff353535 });
+        border(
+            d,
+            track,
+            if hit.contains(p) {
+                WHITE
+            } else if on {
+                ACCENT
+            } else {
+                GREY
+            },
+        );
+        let x = track.0 + if on { 14. } else { 2. };
+        fill(
+            d,
+            Rect(x, track.1 + 2., 8., 8.),
+            if on { ACCENT } else { WHITE },
+        );
+    }
     fn mods(&mut self, d: &mut dyn DrawContext, p: Point, w: f32, h: f32) {
         let pane = (w / 2.).floor() - 8.;
         let right = w - pane;
@@ -10,14 +56,21 @@ impl Menu {
         let filter = Rect(pane - 35., 22., 20., 20.);
         self.vanilla(d, p, filter, "", Action::Filter, true);
         symbol(d, filter, "filters", filter.contains(p));
-        let categories = ["All mods", "Installed files", "Video integrations"];
-        for (i, label) in ["Add native mods through", "Horizon Launcher"]
+        let categories = [
+            "All mods",
+            "Installed files",
+            "Integrations",
+            "Enabled",
+            "Disabled",
+        ];
+        for (i, label) in ["Toggle a built-in mod or", "use its gear to configure"]
             .iter()
             .enumerate()
         {
             shadow(d, label, Rect(right, 8. + 11. * i as f32, pane, 20.), GREY);
         }
         let q = self.query.to_lowercase();
+        let descriptions = self.on("m.mod_search_desc") && !q.is_empty();
         let mut items = Vec::new();
         if self.mod_filter != 1 {
             for (g, info) in GROUPS.iter().enumerate() {
@@ -29,19 +82,39 @@ impl Menu {
                 if name.to_lowercase().contains(&q)
                     || info.sprite.contains(&q)
                     || info.name.to_lowercase().contains(&q)
+                    || (descriptions && info.description.to_lowercase().contains(&q))
                 {
-                    items.push((g, name.to_string(), info.sprite.to_string(), true));
+                    items.push((
+                        g,
+                        name.to_string(),
+                        info.sprite.to_string(),
+                        self.on(info.switch),
+                    ));
                 }
             }
         }
         if self.mod_filter != 2 {
             for (i, m) in self.installed.iter().enumerate() {
-                if m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q) {
+                if m.name.to_lowercase().contains(&q)
+                    || m.id.to_lowercase().contains(&q)
+                    || (descriptions && m.detail.to_lowercase().contains(&q))
+                {
                     items.push((GROUPS.len() + i, m.name.clone(), m.id.clone(), m.enabled));
                 }
             }
         }
         items.sort_by_cached_key(|a| a.1.to_lowercase());
+        match self.mod_filter {
+            3 => items.retain(|a| a.3),
+            4 => items.retain(|a| !a.3),
+            _ => (),
+        }
+        match self.get("m.mod_sort") {
+            "1" => items.reverse(),
+            "2" => items.sort_by_key(|a| !a.3),
+            "3" => items.sort_by_key(|a| a.3),
+            _ => (),
+        }
         if !items.iter().any(|a| a.0 == self.picked) {
             self.picked = items.first().map_or(usize::MAX, |a| a.0);
         }
@@ -77,20 +150,28 @@ impl Menu {
                     fill(d, b, 0x30ffffff);
                 }
                 let sz = row - 4.;
-                if *n < GROUPS.len() {
-                    self.icon(d, *n, 6., y + 2., sz, WHITE);
+                let end = if *n < GROUPS.len() {
+                    self.mod_switch(d, p, *n, Rect(b.right() - 30., y, 28., row), list);
+                    b.right() - 30.
                 } else {
-                    shadow(
-                        d,
-                        name.get(..1).unwrap_or("?"),
-                        Rect(6., y + 2., sz, sz),
-                        ACCENT,
-                    );
+                    b.right()
+                };
+                if self.on("m.mod_icons") {
+                    if *n < GROUPS.len() {
+                        self.icon(d, *n, 6., y + 2., sz, WHITE);
+                    } else {
+                        shadow(
+                            d,
+                            name.get(..1).unwrap_or("?"),
+                            Rect(6., y + 2., sz, sz),
+                            ACCENT,
+                        );
+                    }
                 }
-                let tx = 8. + sz;
+                let tx = 8. + if self.on("m.mod_icons") { sz } else { 0. };
                 let badge = if !on {
                     "Disabled"
-                } else if *n == crate::catalog::SKIN || *n == DH {
+                } else if !self.on("m.mod_badges") || *n == crate::catalog::SKIN || *n == DH {
                     ""
                 } else if *n >= GROUPS.len() {
                     "Installed"
@@ -102,25 +183,28 @@ impl Menu {
                 } else {
                     d.text_width(badge) + 7.
                 };
-                let title = crop(d, name, b.right() - tx - bw - 4.);
-                d.text(&title, [tx, y + 3.], WHITE, true);
+                let title = crop(d, name, end - tx - bw - 4.);
+                d.text(&title, [tx, y + 3.], if *on { WHITE } else { GREY }, true);
                 if bw > 0. {
                     let bx = tx + d.text_width(&title) + 3.;
                     fill(d, Rect(bx, y + 1., bw, 11.), 0xff12284a);
                     border(d, Rect(bx, y + 1., bw, 11.), 0xff2a4a78);
                     d.text(badge, [bx + 3., y + 3.], 0xffced9ea, false);
                 }
+                if !self.on("m.mod_desc") {
+                    continue;
+                }
                 let desc = if *n < GROUPS.len() {
                     GROUPS[*n].description
                 } else {
                     self.installed[*n - GROUPS.len()].detail.as_str()
                 };
-                for (j, l) in line_wrap(d, desc, b.right() - tx - 7.)
+                for (j, l) in line_wrap(d, desc, end - tx - 7.)
                     .iter()
                     .take(if compact { 1 } else { 2 })
                     .enumerate()
                 {
-                    let text = crop(d, l, b.right() - tx - 7.);
+                    let text = crop(d, l, end - tx - 7.);
                     d.text(&text, [tx + 4., y + 13. + j as f32 * 9.], 0xff808080, true);
                 }
             }
@@ -150,7 +234,7 @@ impl Menu {
             for (j, text) in [
                 name.as_str(),
                 if *n < GROUPS.len() {
-                    "Horizon integration"
+                    if *on { "Enabled" } else { "Disabled" }
                 } else if *on {
                     "Enabled"
                 } else {
@@ -165,7 +249,7 @@ impl Menu {
             .iter()
             .enumerate()
             {
-                let text = crop(d, text, pane - 62.);
+                let text = crop(d, text, pane - if *n < GROUPS.len() { 94. } else { 62. });
                 d.text(
                     &text,
                     [right + 36., 49. + 10.5 * j as f32],
@@ -174,6 +258,10 @@ impl Menu {
                 );
             }
             let settings = Rect(w - 24., 48., 20., 20.);
+            if *n < GROUPS.len() {
+                let b = Rect(w - 56., 48., 28., 20.);
+                self.mod_switch(d, p, *n, b, b);
+            }
             self.vanilla(d, p, settings, "", Action::Configure(*n), config);
             symbol(d, settings, "configure", config && settings.contains(p));
             for (i, (label, url)) in [("Website", website), ("Issues", issues)]
@@ -192,6 +280,38 @@ impl Menu {
             }
             let detail_area = Rect(right, 107., pane, bottom - 108.);
             let mut lines = Vec::new();
+            let note = match GROUPS.get(*n).map(|g| g.switch) {
+                Some("m.continuity" | "m.fusion" | "m.animatica" | "grass") => {
+                    "Reload packs with F3 + T after changes."
+                }
+                Some("m.mod_menu") => {
+                    "When disabled, use Integrations in Horizon's Mods screen to turn this back on."
+                }
+                Some("m.world_trash") => "When off, Horizon deletes worlds permanently.",
+                Some("m.sodium") => {
+                    "When off, Video Settings uses Horizon’s menu. Your graphics settings stay the same."
+                }
+                Some("m.iris") => {
+                    "When off, use Horizon’s shader picker. Your selected pack stays installed."
+                }
+                Some("m.better_f3") => {
+                    "Switch off for Horizon’s debug screen. Use the gear to edit either column."
+                }
+                Some("m.more_culling") => {
+                    "Switch off for Horizon’s default cave visibility. Native graphics preferences stay in effect."
+                }
+                Some("m.simple_packs" | "m.soul_fire") => {
+                    "Reopen a world to refresh its data packs."
+                }
+                None => "Manage installed files through Horizon Launcher.",
+                _ => "",
+            };
+            if !note.is_empty() {
+                for line in line_wrap(d, note, pane - 16.) {
+                    lines.push((0., line, ""));
+                }
+                lines.push((0., String::new(), ""));
+            }
             for line in line_wrap(d, desc, pane - 16.) {
                 lines.push((0., line, ""));
             }

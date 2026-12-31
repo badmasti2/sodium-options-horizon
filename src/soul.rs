@@ -77,12 +77,19 @@ pub fn damage(e: &mut LivingIncomingDamageEvent<'_>) {
         }
         "minecraft:lava" => remove(id),
         "minecraft:on_fire" if has(id) && enabled("soul_damage") => {
-            let _ = e.container.scale_original(2.);
+            let _ = e
+                .container
+                .scale_original(crate::features::number("soul_scale") as f32 / 100.);
         }
         "minecraft:arrow" | "minecraft:mob_attack" | "minecraft:mob_attack_no_aggro"
             if enabled("soul_spread") =>
         {
-            if has(e.source.direct as u32) {
+            if enabled(if e.source.damage_type == "minecraft:arrow" {
+                "soul_arrow_transfer"
+            } else {
+                "soul_mob_transfer"
+            }) && has(e.source.direct as u32)
+            {
                 mark(id);
             }
         }
@@ -120,7 +127,7 @@ pub fn set_player(id: i32) {
     LOCAL.set(id as u32);
 }
 pub fn local() -> bool {
-    has(LOCAL.get()) && enabled("soul_fire") && enabled("soul_visual")
+    has(LOCAL.get()) && enabled("soul_first") && enabled("soul_fire") && enabled("soul_visual")
 }
 pub fn select(id: u32) {
     FLAME.set(has(id) && enabled("soul_fire") && enabled("soul_visual"));

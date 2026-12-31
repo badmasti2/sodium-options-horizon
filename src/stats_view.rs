@@ -313,7 +313,11 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
             }
             if std::mem::take(&mut v.changed)
                 || s.refreshed.is_none()
-                || (s.file.is_none() && s.refreshed.is_some_and(|t| t.elapsed().as_secs() >= 1))
+                || (s.file.is_none()
+                    && s.refreshed.is_some_and(|t| {
+                        t.elapsed().as_secs()
+                            >= sodium_options::features::number("stats_refresh") as u64
+                    }))
             {
                 s.refresh(g, v);
             }
@@ -583,7 +587,9 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                 true,
             );
             g.draw_stats_footer(b, w, h);
-            if let Some(lines) = tip {
+            if enabled("stats_tips")
+                && let Some(lines) = tip
+            {
                 ui::tooltip(b, atlas, lines, cursor);
             }
         })

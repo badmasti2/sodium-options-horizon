@@ -1,5 +1,6 @@
 //! Sodium-style settings on the released Horizon client.
 mod appleskin;
+pub mod better_f3;
 mod catalog;
 pub mod features;
 mod menu;
@@ -29,6 +30,20 @@ const PREFS: &[(&str, bool)] = &[
     ("show_saturation", true),
     ("show_tooltip", true),
 ];
+
+fn preference_default(name: &str) -> Option<String> {
+    PREFS
+        .iter()
+        .chain(features::KEYS)
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.to_string())
+        .or_else(|| {
+            features::RANGES
+                .iter()
+                .find(|r| r.0 == name)
+                .map(|r| r.4.to_string())
+        })
+}
 #[derive(Default)]
 struct Mod;
 
@@ -42,6 +57,8 @@ pub struct Installed {
 #[derive(Default)]
 pub struct Request {
     pub refresh: bool,
+    pub refresh_chat: bool,
+    pub history: bool,
     pub go: Option<&'static str>,
     pub click: bool,
     pub edits: Vec<(&'static str, String)>,
@@ -65,6 +82,9 @@ pub fn set_pause_button(rect: Option<[f32; 4]>) {
 pub fn menu_route() -> (usize, usize) {
     let s = ui();
     (s.group, s.tab)
+}
+pub fn open_debug_settings() {
+    ui().jump = Some(catalog::DEBUG);
 }
 pub fn left_options() {
     if ACTIVE.load(Ordering::Relaxed) {
@@ -135,16 +155,20 @@ impl Hooks for Mod {
     ) -> Option<u32> {
         let extend = host.setting_bool("more_chat_history").unwrap_or(true);
         features::update("more_chat_history", extend);
-        extend.then_some(16_384)
+        let limit = host.setting_f64("history_size").unwrap_or(16_384.) as i32;
+        features::set_number("history_size", limit);
+        extend.then(|| features::number("history_size") as u32)
     }
 
     fn item_model_property(
         &self,
-        host: &dyn ClientHost,
+        _: &dyn ClientHost,
         event: &mut mod_api::ItemModelPropertyEvent<'_>,
     ) {
-        if event.property == "sodium_options:eating" {
-            event.value = host.setting_bool("eating").unwrap_or(true);
+        if let Some(key) = event.property.strip_prefix("sodium_options:")
+            && key.starts_with("eat_")
+        {
+            event.value = features::enabled("eating") && features::enabled(key);
         }
     }
     fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPostEvent<'_>) {
@@ -205,7 +229,31 @@ impl Hooks for Mod {
     fn server_stopped(&self, _: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerStoppedEvent) {
         soul::clear();
     }
-    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+    fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
+        // Resource stitching and world loading can precede the first screen event.
+        let saved = |key: &str| context.setting(ID, key).ok().flatten();
+        for &(key, default) in features::KEYS {
+            features::update(
+                key,
+                saved(key).and_then(|v| v.parse().ok()).unwrap_or(default),
+            );
+        }
+        for &(key, _, _, _, default) in features::RANGES {
+            features::set_number(
+                key,
+                saved(key).and_then(|v| v.parse().ok()).unwrap_or(default),
+            );
+        }
+        features::update("reduced", saved("reduced").as_deref() == Some("true"));
+        better_f3::load(&saved(better_f3::SETTING).unwrap_or_default());
+        if let Err(e) = registrar.register_setting(SettingSpec::text_list(
+            better_f3::SETTING,
+            "BetterF3 module layout",
+            [""; 0],
+            1024,
+        )) {
+            eprintln!("BetterF3 layout setting: {e:?}");
+        }
         for (key, blue) in [("minecraft:soul_fire", true), ("minecraft:fire", false)] {
             let block = registrar.block_key(key);
             registrar.block_part(block, soul::Contact(blue));
@@ -223,11 +271,7 @@ impl Hooks for Mod {
                 eprintln!("Sodium Options preference {key}: {e:?}");
             }
         }
-        for (name, on) in PREFS
-            .iter()
-            .copied()
-            .chain(features::KEYS.iter().map(|&k| (k, true)))
-        {
+        for (name, on) in PREFS.iter().copied().chain(features::KEYS.iter().copied()) {
             let key = format!("sodium_options.{}", name);
             if let Err(e) = registrar.register_setting(SettingSpec::toggle(name, key, on)) {
                 eprintln!("Sodium Options preference {name}: {e:?}");
@@ -244,19 +288,27 @@ impl Hooks for Mod {
         }
         if host.setting_bool("progress").unwrap_or(true) {
             let [w, h] = event.draw.size();
-            let width = (w - 12.).clamp(1., 100.);
+            let width = (w - 12.).clamp(1., features::number("reload_width") as f32);
+            let height = features::number("reload_height") as f32;
+            let anchor = features::number("reload_anchor");
+            let x = match anchor {
+                1 | 3 => 6.,
+                4 => (w - width) * 0.5,
+                _ => w - width - 6.,
+            };
+            let y = if matches!(anchor, 2 | 3) {
+                6.
+            } else {
+                h - height - 6.
+            };
+            if features::enabled("reload_track") {
+                event.draw.fill([x, y, width, height], 0x88000000);
+            }
+            let color = [0xffffffff, 0xff94e4d3, 0xffffcc55, 0xff66aaff, 0xffce8dff]
+                [features::number("reload_color") as usize];
             event
                 .draw
-                .fill([w - width - 6., h - 8., width, 2.], 0x88000000);
-            event.draw.fill(
-                [
-                    w - width - 6.,
-                    h - 8.,
-                    width * event.progress.clamp(0., 1.),
-                    2.,
-                ],
-                0xffffffff,
-            );
+                .fill([x, y, width * event.progress.clamp(0., 1.), height], color);
         }
         Flow::Cancel
     }
@@ -296,8 +348,8 @@ impl Hooks for Mod {
                 features::set_number(key, value);
                 state.values.insert(format!("m.{key}"), value.to_string());
             }
-            for &k in features::KEYS {
-                let value = host.setting_bool(k).unwrap_or(true);
+            for &(k, default) in features::KEYS {
+                let value = host.setting_bool(k).unwrap_or(default);
                 features::update(k, value);
                 state.values.insert(format!("m.{k}"), value.to_string());
             }
@@ -333,14 +385,21 @@ impl Hooks for Mod {
         for &(key, _, _, _, default) in features::RANGES {
             features::set_number(key, host.setting_f64(key).unwrap_or(default as f64) as i32);
         }
-        for &key in features::KEYS {
-            features::update(key, host.setting_bool(key).unwrap_or(true));
+        for &(key, default) in features::KEYS {
+            features::update(key, host.setting_bool(key).unwrap_or(default));
         }
         if event.screen.id == "title" {
+            better_f3::load(
+                &host
+                    .setting_text_list(better_f3::SETTING)
+                    .unwrap_or_default()
+                    .concat(),
+            );
             let mut state = ui();
             state.title_row = None;
             let children = &mut event.children;
-            if let Some(mods) = children.iter().find(|c| c.id == "mods")
+            if features::enabled("mod_menu")
+                && let Some(mods) = children.iter().find(|c| c.id == "mods")
                 && children.iter().any(|c| c.id == "singleplayer")
                 && children
                     .iter()
@@ -374,8 +433,13 @@ impl Hooks for Mod {
         worlds::indicator(event.draw);
         if event.screen.id == "title" {
             ui().title_buttons(event.draw, event.screen.mouse);
-        } else if event.screen.id == "paused" {
+        } else if event.screen.id == "paused" && features::enabled("mod_menu") {
             ui().pause_icon(event.draw, event.screen.mouse);
+        } else if only_options(event.screen) && !features::enabled("mod_menu") {
+            let mut state = ui();
+            if state.page == "mods" && state.bypass {
+                state.recovery_button(event.draw, event.screen.mouse);
+            }
         } else if worlds::on_list(event.screen.id) {
             worlds::render(event.draw, event.screen.mouse);
         }
@@ -401,6 +465,17 @@ impl Hooks for Mod {
             return Flow::Continue;
         }
         let mut state = ui();
+        if state.page == "mods"
+            && state.bypass
+            && !features::enabled("mod_menu")
+            && event.button == 0
+            && state.recovery.is_some_and(|rect| rect.contains(p))
+        {
+            state.bypass = false;
+            state.pending.click = true;
+            state.pending.refresh = true;
+            return Flow::Cancel;
+        }
         if !intercept(&state, event.screen) {
             return Flow::Continue;
         }
@@ -545,6 +620,7 @@ impl Hooks for Mod {
     }
     fn screen_widgets(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenWidgetsEvent<'_>) {
         if event.screen.id == "paused"
+            && features::enabled("mod_menu")
             && let Some(rect) = ui().pause_button
         {
             event.widgets.push(mod_api::ScreenWidget::button(

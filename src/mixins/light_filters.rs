@@ -17,7 +17,22 @@ fn light_filters(game: &mut Game<'_>, camera: DVec3, alpha: f64) -> std::ops::Co
     } else {
         0
     };
-    if own && entities && !wet && tnt == 0 && creeper == 0 {
+    let items = enabled("dynamic_item");
+    let fire = enabled("dynamic_fire");
+    let strength = number("dynamic_level") as u32;
+    let cap = number("dynamic_limit") as u32;
+    let range = number("dynamic_distance");
+    if own
+        && entities
+        && !wet
+        && tnt == 0
+        && creeper == 0
+        && items
+        && fire
+        && strength == 100
+        && cap == 15
+        && range == 128
+    {
         return Continue(());
     }
     let mut lights = std::mem::take(&mut game.dynamic_lights);
@@ -35,7 +50,7 @@ fn light_filters(game: &mut Game<'_>, camera: DVec3, alpha: f64) -> std::ops::Co
             0
         })
         .filter_map(|(source, item)| {
-            if source.level == 0 {
+            if source.level == 0 || (item.is_some() && !items) || (item.is_none() && !fire) {
                 return None;
             }
             if wet
@@ -102,7 +117,14 @@ fn light_filters(game: &mut Game<'_>, camera: DVec3, alpha: f64) -> std::ops::Co
                 level,
             })
         });
-    dynamic_light::select_iter(base.chain(primed).chain(swelling), camera, &mut lights);
+    let sources = base.chain(primed).chain(swelling).filter_map(|mut src| {
+        if range < 128 && src.at.distance_squared(camera) > (range * range) as f64 {
+            return None;
+        }
+        src.level = ((u32::from(src.level) * strength + 50) / 100).min(cap) as u8;
+        (src.level > 0).then_some(src)
+    });
+    dynamic_light::select_iter(sources, camera, &mut lights);
     game.dynamic_lights = lights;
     Break(())
 }

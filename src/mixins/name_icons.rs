@@ -26,7 +26,7 @@ fn name_icons(value: Text) -> Text {
     let mut style = Style::default();
     style.inline_object = Some(crate::text::InlineObject::Player {
         profile: std::sync::Arc::new(profile),
-        hat: true,
+        hat: sodium_options::features::enabled("head_hat"),
         fallback: String::new(),
     });
     if !sodium_options::features::enabled("head_shadow") {
@@ -37,7 +37,10 @@ fn name_icons(value: Text) -> Text {
         0..0,
         [
             crate::text::Span::new("\u{fffc}", style),
-            crate::text::Span::new(" ", Style::default()),
+            crate::text::Span::new(
+                " ".repeat(sodium_options::features::number("head_gap") as usize),
+                Style::default(),
+            ),
         ],
     );
     Text::from_spans(spans)

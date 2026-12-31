@@ -46,7 +46,7 @@ fn color(name: &str) -> [u8; 3] {
 }
 pub fn begin(game: &Game<'_>, slots: usize) {
     BOX.with_borrow_mut(|cell| {
-        if !enabled("previews") || slots == 0 || !game.has_control_down() {
+        if !enabled("previews") || !enabled("box_lock") || slots == 0 || !game.has_control_down() {
             *cell = None;
         } else if let Some(b) = cell {
             b.held = b.visible;
@@ -65,14 +65,17 @@ pub fn tooltip(game: &Game<'_>, stack: &ItemStack, x: f32, y: f32) -> bool {
         .data()
         .map(|s| s.container.as_slice())
         .unwrap_or_default();
-    if !is_box && contents.is_empty() {
+    if !is_box && (!enabled("box_other") || contents.is_empty()) {
         return false;
     }
     if !horizon_client::item_tooltip::tooltip_display(stack).shows("minecraft:container") {
         return false;
     }
-    let full = game.modifiers.alt_key();
-    let show = full || game.has_shift_down();
+    let mode = sodium_options::features::number("box_mode");
+    let full = game.modifiers.alt_key()
+        || (mode == 2 && !game.has_shift_down())
+        || (mode == 3 && game.has_shift_down());
+    let show = full || game.has_shift_down() || matches!(mode, 1 | 2);
     let mut slots: Vec<Option<ItemStack>> = Vec::new();
     if full {
         let n = if is_box {
@@ -105,7 +108,12 @@ pub fn tooltip(game: &Game<'_>, stack: &ItemStack, x: f32, y: f32) -> bool {
         }
         slots.sort_by_key(|s| std::cmp::Reverse(s.as_ref().map_or(0, |v| v.count)));
     }
-    let cols = slots.len().clamp(1, 9);
+    let max_cols = if full {
+        9
+    } else {
+        sodium_options::features::number("box_columns") as usize
+    };
+    let cols = slots.len().clamp(1, max_cols);
     BOX.with_borrow_mut(|b| {
         *b = Some(Preview {
             name: game.stack_hover_name(stack),
@@ -114,7 +122,7 @@ pub fn tooltip(game: &Game<'_>, stack: &ItemStack, x: f32, y: f32) -> bool {
             cols,
             at: [x, y],
             full,
-            held: game.has_control_down() && show,
+            held: enabled("box_lock") && game.has_control_down() && show,
             visible: show,
         })
     });
@@ -128,7 +136,8 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
         let grid_w = 14. + 18. * b.cols as f32;
         let grid_h = 14. + 18. * rows as f32;
         let title_w = HudBatch::text_width(atlas, &b.name);
-        let footer = if b.held {
+        let hint = !b.held && enabled("box_lock");
+        let footer = if !hint {
             0.
         } else if b.full {
             HudBatch::text_width(atlas, "Ctrl: Lock Full Preview")
@@ -140,7 +149,7 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
             .max(if b.visible { grid_w } else { 142. })
             .min((batch.width - 10.).max(1.));
         let height = if b.visible {
-            14. + grid_h + if b.held { 0. } else { 12. }
+            14. + grid_h + if hint { 12. } else { 0. }
         } else {
             35.
         };
@@ -175,7 +184,11 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
         if !b.visible {
             batch.text(
                 atlas,
-                "Shift: Compact Preview",
+                if sodium_options::features::number("box_mode") == 3 {
+                    "Shift: Full Preview"
+                } else {
+                    "Shift: Compact Preview"
+                },
                 x,
                 y + 13.,
                 0xffaaaaaa,
@@ -245,14 +258,25 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
                 game.draw_item_model(batch, item, px, py);
                 let short =
                     (item.count >= 1000).then(|| format!("{:.1}k", item.count as f32 / 1000.));
+                let short = if !enabled("box_counts") {
+                    Some(String::new())
+                } else if enabled("box_abbrev") {
+                    short
+                } else {
+                    None
+                };
                 game.paint_item_decorations(batch, item, px, py, short);
-                if b.held && (px..px + 16.).contains(&cx) && (py..py + 16.).contains(&cy) {
+                if b.held
+                    && enabled("box_hover")
+                    && (px..px + 16.).contains(&cx)
+                    && (py..py + 16.).contains(&cy)
+                {
                     batch.fill(atlas, px, py, 16., 16., rgba(255, 255, 255, 112));
                     hovered = Some(item);
                 }
             }
         }
-        if !b.held {
+        if hint {
             batch.text(
                 atlas,
                 if b.full {

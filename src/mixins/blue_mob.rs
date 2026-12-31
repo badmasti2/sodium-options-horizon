@@ -19,7 +19,7 @@ fn blue_mob(
         &mut Vec<horizon_client::mesher::Vertex>
     ) -> (),
 ) {
-    crate::game::sodium_fire::with_sprites(sprites, |atlas| {
+    crate::game::sodium_fire::with_sprites(sprites, "soul_mobs", |atlas| {
         paint(at, width, height, cam, yaw, atlas, light, out)
     });
 }

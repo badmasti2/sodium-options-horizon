@@ -71,6 +71,9 @@ fn wheel(h: &mut dyn ClientHost, m: MenuRef, slot: usize, ticks: i32) {
             return;
         };
         let result = m.slot_holds(h, slot, &item) == Some(0);
+        if result && !enabled("wheel_output") {
+            return;
+        }
         let mut remaining = if result {
             item.count()
         } else {
@@ -199,7 +202,24 @@ impl Gesture {
                 if self.button.is_some() || m.carried(h).flatten().is_some() {
                     return false;
                 }
-                let ticks = steps(&mut self.wheel, delta);
+                if enabled("wheel_shift") && event.modifiers & 1 == 0 {
+                    return false;
+                }
+                let delta = if enabled("wheel_invert") {
+                    -delta
+                } else {
+                    delta
+                };
+                if !enabled(if delta < 0. {
+                    "wheel_push"
+                } else {
+                    "wheel_pull"
+                }) {
+                    return false;
+                }
+                let ticks = (steps(&mut self.wheel, delta)
+                    * crate::features::number("wheel_count"))
+                .clamp(-64, 64);
                 wheel(h, m, i, ticks);
                 ticks != 0
             }
@@ -254,6 +274,10 @@ impl Gesture {
     }
 }
 pub fn handle(h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> Flow {
+    if !enabled("mouse_tweaks") {
+        GESTURE.set(Gesture::default());
+        return Flow::Continue;
+    }
     GESTURE.with(|cell| {
         let mut state = cell.take();
         let replaced = state.input(h, event);

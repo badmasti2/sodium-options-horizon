@@ -9,6 +9,10 @@ fn advancement_chime(game: &mut Game<'_>, toast: &Toast) {
         } else {
             "minecraft:entity.firework_rocket.twinkle_far"
         };
-        game.audio.play(sound, None, 1., 1.);
+        let volume = sodium_options::features::number("toast_volume") as f32 / 100.;
+        let pitch = sodium_options::features::number("toast_pitch") as f32 / 100.;
+        if volume > 0. {
+            game.audio.play(sound, None, volume, pitch);
+        }
     }
 }

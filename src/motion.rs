@@ -1,6 +1,6 @@
 use super::Game;
 use horizon_client::hud::{HudBatch, HudVertex};
-use sodium_options::features::enabled;
+use sodium_options::features::{enabled, number};
 use std::cell::RefCell;
 use std::time::Instant;
 
@@ -26,6 +26,9 @@ fn fade(v: &mut HudVertex, alpha: f32) {
     }
 }
 fn out_back(t: f32) -> f32 {
+    if enabled("ease") && !enabled("ease_bounce") {
+        return out_cubic(t);
+    }
     let r = t.clamp(0., 1.) - 1.;
     1. + 2.70158 * r * r * r + 1.70158 * r * r
 }
@@ -63,7 +66,7 @@ pub fn finish(draw: &mut HudBatch) {
     }
     UI.with_borrow_mut(|ui| {
         let Some(start) = ui.start else { return };
-        let ms = start.elapsed().as_secs_f32() * 1000.;
+        let ms = start.elapsed().as_secs_f32() * 10. * number("ease_speed") as f32;
         if ms >= 1050. {
             ui.start = None;
             return;
@@ -72,6 +75,9 @@ pub fn finish(draw: &mut HudBatch) {
             return;
         }
         let (w, h) = (draw.width.max(1.), draw.height.max(1.));
+        let stagger = if enabled("ease_stagger") { 243. } else { 0. };
+        let travel = number("ease_distance") as f32 / 100.;
+        let fading = enabled("ease_fade");
         let list = matches!(
             ui.view.as_str(),
             "multiplayer" | "select_world" | "world_selection" | "resource_packs" | "language"
@@ -109,18 +115,20 @@ pub fn finish(draw: &mut HudBatch) {
                 let k = 1. - (1. - (ms / 400.).min(1.)).powi(2);
                 (5. * (1. - k), 0.9 + 0.1 * k, k)
             } else if list && y > 55. && y < h - 30. {
-                let k = out_cubic((ms - 243. * row / h) / 350.);
+                let k = out_cubic((ms - stagger * row / h) / 350.);
                 (15. * (1. - k), 1., k)
             } else if y < 23. && width < 15. {
                 (0., 1., (ms / 300.).min(1.))
             } else {
-                let k = out_back((ms - 243. * (1. - row / h).clamp(0., 1.)) / 400.);
+                let k = out_back((ms - stagger * (1. - row / h).clamp(0., 1.)) / 400.);
                 (15. * (1. - k), 1., k)
             };
             for v in q {
                 v.pos[0] = x + (v.pos[0] - x) * scale;
-                v.pos[1] = y + (v.pos[1] - y) * scale + offset;
-                fade(v, opacity);
+                v.pos[1] = y + (v.pos[1] - y) * scale + offset * travel;
+                if fading {
+                    fade(v, opacity);
+                }
             }
         }
     })
@@ -142,12 +150,12 @@ pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch) {
     })
 }
 pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
-    if !enabled("message_motion") {
+    if !enabled("message_motion") && !enabled("message_fade") {
         return;
     }
     UI.with_borrow_mut(|ui| {
         let Some(at) = ui.message else { return };
-        let t = at.elapsed().as_secs_f32() / 0.150;
+        let t = at.elapsed().as_secs_f32() * 1000. / number("chat_time") as f32;
         if t >= 1. {
             ui.message = None;
             return;
@@ -159,11 +167,23 @@ pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
         } else {
             1.
         };
+        let axis = number("chat_axis");
+        let by = if enabled("message_motion") {
+            size * number("chat_slide") as f32 / 100. * (1. - t)
+        } else {
+            0.
+        };
         if let Some(verts) = batch.vertices.get_mut(ui.chat_first..) {
             for q in verts.chunks_mut(6) {
                 let new = q.iter().any(|v| v.pos[1] > y + 0.5);
                 for v in q {
-                    v.pos[1] += size * 0.8 * (1. - t);
+                    match axis {
+                        0 => v.pos[1] += by,
+                        2 => v.pos[1] -= by,
+                        1 if new => v.pos[0] -= by,
+                        3 if new => v.pos[0] += by,
+                        _ => {}
+                    }
                     if new {
                         fade(v, alpha);
                     }
@@ -182,11 +202,12 @@ pub fn input_end(game: &Game<'_>, batch: &mut HudBatch) {
     let Some(open) = game.ui.chat_opened else {
         return;
     };
-    let t = open.elapsed().as_secs_f32() / 0.170;
+    let t = open.elapsed().as_secs_f32() * 1000. / number("chat_field_time") as f32;
     if t >= 1. {
         return;
     }
-    let dy = (1. - out_back(t)) * 8. * batch.height * batch.scale / 1080.;
+    let dy = (1. - out_back(t)) * number("chat_field_travel") as f32 * batch.height * batch.scale
+        / 1080.;
     UI.with_borrow(|ui| {
         if let Some(verts) = batch.vertices.get_mut(ui.edit_first..) {
             for v in verts {
@@ -330,6 +351,7 @@ pub fn hotbar(game: &Game<'_>, batch: &mut HudBatch) {
     let target = game.selected as f32 * 20.;
     let now = Instant::now();
     let pos = match LAST.get() {
+        Some((x, _)) if !enabled("hotbar_wrap") && (target - x).abs() > 140. => target,
         Some((x, last)) => {
             sodium_options::features::hotbar_step(x, target, now.duration_since(last).as_secs_f32())
         }

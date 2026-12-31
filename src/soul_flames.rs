@@ -4,8 +4,13 @@ use std::{cell::RefCell, collections::HashMap};
 // Let the existing fire renderer consume the active resource pack's two soul sprites.
 // The tiny lookup is reused and its rectangles are refreshed after atlas reloads.
 thread_local! {static BLUE:RefCell<HashMap<String,Rect>>=RefCell::default();}
-pub fn with_sprites(sprites: &HashMap<String, Rect>, paint: impl FnOnce(&HashMap<String, Rect>)) {
+pub fn with_sprites(
+    sprites: &HashMap<String, Rect>,
+    group: &str,
+    paint: impl FnOnce(&HashMap<String, Rect>),
+) {
     if sodium_options::soul::selected()
+        && sodium_options::features::enabled(group)
         && let (Some(a), Some(b)) = (
             sprites.get("block/soul_fire_0"),
             sprites.get("block/soul_fire_1"),

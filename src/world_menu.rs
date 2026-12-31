@@ -61,7 +61,13 @@ impl Worlds {
         self.dialog = Some(Dialog::Info(message.into()));
     }
     pub fn pinned(&self, key: &str) -> bool {
-        enabled("cherished") && self.stars.contains(key)
+        enabled("cherished")
+            && enabled(if key.starts_with("world:") {
+                "star_worlds"
+            } else {
+                "star_servers"
+            })
+            && self.stars.contains(key)
     }
     pub fn ask(&mut self, key: &str, label: &str) -> bool {
         if self.pinned(key) {
@@ -122,17 +128,18 @@ impl Worlds {
             shadow(d, &title, Rect(0., y, w, 18.), WHITE);
             shadow(d, &detail, Rect(0., y + 21., w, 16.), GREY);
             if let Some(action) = action {
+                let side = if enabled("trash_flip") { 2. } else { -102. };
                 self.button(
                     d,
                     p,
-                    Rect(center - 102., y + 50., 100., 20.),
+                    Rect(center + side, y + 50., 100., 20.),
                     "Move to Trash",
                     action,
                 );
                 self.button(
                     d,
                     p,
-                    Rect(center + 2., y + 50., 100., 20.),
+                    Rect(center - 100. - side, y + 50., 100., 20.),
                     "Cancel",
                     Change::Dismiss,
                 );
@@ -147,11 +154,20 @@ impl Worlds {
             }
             return;
         }
-        if !self.server && enabled("world_trash") {
+        if !self.server && enabled("world_trash") && enabled("trash_button") {
             self.button(
                 d,
                 p,
-                Rect((center + 104.).min(w - 47.), 23., 44., 20.),
+                Rect(
+                    if enabled("trash_left") {
+                        (center - 148.).max(3.)
+                    } else {
+                        (center + 104.).min(w - 47.)
+                    },
+                    23.,
+                    44.,
+                    20.,
+                ),
                 "Trash",
                 Change::Open,
             );
@@ -160,8 +176,12 @@ impl Worlds {
         for (key, r) in &self.rows {
             let selected = self.pinned(key);
             let hover = r.contains(p);
+            if !selected && !hover && enabled("star_hover") {
+                continue;
+            }
             let color = if selected {
-                0xffffd54b
+                [0xffffd54b, 0xff94e4d3, 0xffff8277, 0xff69b5ff, WHITE]
+                    [crate::features::number("star_color") as usize]
             } else if hover {
                 WHITE
             } else {
@@ -191,7 +211,7 @@ impl Worlds {
                     );
                 }
             }
-            if hover {
+            if hover && enabled("star_tips") {
                 tip = Some(if selected {
                     "Remove from favorites"
                 } else {
@@ -241,15 +261,39 @@ pub fn key(key: &str) -> bool {
     })
 }
 
-thread_local! {static SAVING:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+thread_local! {static SAVING:std::cell::Cell<Option<std::time::Instant>>=const{std::cell::Cell::new(None)};}
 pub fn saving(value: bool) {
-    SAVING.set(value);
+    SAVING.set(value.then(std::time::Instant::now));
 }
 pub fn indicator(d: &mut dyn DrawContext) {
-    if SAVING.get() {
-        let [w, _] = d.size();
-        let b = Rect(w - 112., 4., 108., 18.);
-        fill(d, b, 0xc0000000);
-        shadow(d, "Saving World...", b, WHITE);
+    if let Some(t) = SAVING.get()
+        && enabled("save_notice")
+    {
+        let [w, h] = d.size();
+        let anchor = crate::features::number("save_pos");
+        let x = match anchor {
+            1 | 3 => 4.,
+            4 => (w - 108.) / 2.,
+            _ => w - 112.,
+        };
+        let b = Rect(
+            x,
+            if matches!(anchor, 2 | 3) { h - 22. } else { 4. },
+            108.,
+            18.,
+        );
+        if enabled("save_back") {
+            fill(d, b, 0xc0000000);
+        }
+        let count = if enabled("save_dots") {
+            (t.elapsed().as_millis() / 300 % 4) as usize
+        } else {
+            3
+        };
+        let mut text = format!("Saving World{}", &"..."[..count]);
+        if enabled("save_timer") {
+            text.push_str(&format!(" {}s", t.elapsed().as_secs()));
+        }
+        shadow(d, &text, b, WHITE);
     }
 }

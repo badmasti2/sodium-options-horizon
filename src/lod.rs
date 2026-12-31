@@ -46,6 +46,7 @@ impl Menu {
                 6 => ("v.renderClouds", "true"),
                 7 => ("g.lodDiskCacheMiB", "512"),
                 8 => ("x.lodZoomDetail", "true"),
+                9..=12 => (rows[i - 4].key, "0"),
                 _ => return,
             };
             self.put(key, val.into());
@@ -85,7 +86,7 @@ impl Menu {
                 };
                 self.put("v.renderClouds", next);
             }
-            7 | 8 => self.change(rows[i - 4], right),
+            7..=12 => self.change(rows[i - 4], right),
             _ => {}
         }
     }
@@ -101,14 +102,14 @@ impl Menu {
         for y in [30., h - 31.] {
             fill(d, Rect(0., y, w, 1.), 0x66aaaaaa);
         }
-        self.scroll[1].layout(view, if self.advanced { 54. } else { 202. });
+        self.scroll[1].layout(view, if self.advanced { 154. } else { 202. });
         let top = 34. - self.scroll[1].offset();
         let width = (w * 0.34).min(150.);
         let vx = w - 75. - width;
         let mut hint = None;
         if d.push_clip(view.data()).is_ok() {
             let rows = GROUPS[DH].tabs[0].1;
-            for (j, i) in (if self.advanced { 7..9 } else { 0..7 }).enumerate() {
+            for (j, i) in (if self.advanced { 7..13 } else { 0..7 }).enumerate() {
                 let y = top + 25. * j as f32;
                 let (label, val) = match i {
                     0 => (
@@ -157,6 +158,7 @@ impl Menu {
                             n => format!("{n} MiB"),
                         },
                     ),
+                    9..=12 => (rows[i - 4].name, self.display(rows[i - 4])),
                     _ => (
                         rows[4].name,
                         if self.on(rows[4].key) {

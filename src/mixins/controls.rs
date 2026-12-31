@@ -5,6 +5,9 @@ fn head(game: &mut Game<'_>) {
     crate::game::sodium_quit::poll(game);
     sodium_options::soul::set_player(game.own_entity_id());
     crate::game::ui_motion::move_list(game);
+    if sodium_options::features::enabled("better_f3") {
+        crate::game::debug_lines::sodium_debug::better_f3_join(game);
+    }
     if game.title.is_some() && game.screen == Screen::Playing {
         crate::game::sodium_worlds::tick(game);
     }
@@ -65,6 +68,17 @@ fn head(game: &mut Game<'_>) {
         _ => "other",
     };
     let request = sodium_options::request(name);
+    if request.history {
+        let limit = if sodium_options::features::enabled("more_chat_history") {
+            sodium_options::features::number("history_size") as u32
+        } else {
+            100
+        };
+        game.ui.chat.configure_history_capacity(limit);
+    }
+    if request.refresh_chat {
+        game.ui.chat.rescale(&game.gui.atlas);
+    }
     if request.click {
         game.audio.play_button_click();
     }

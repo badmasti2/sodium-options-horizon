@@ -35,19 +35,25 @@ fn ensure(game: &crate::game::Game<'_>, location: &str) {
 // Fit the cached extrusion to the original outer cube. In ee172b7 each
 // cap is followed by its constant-UV side faces. The two V edges on
 // this nightly can be on the opposite side of their cap.
-fn fit(mut model: horizon_client::mobs::Part) -> horizon_client::mobs::Part {
+fn fit(
+    mut model: horizon_client::mobs::Part,
+    original: &horizon_client::mobs::Part,
+    depth: f32,
+    mask: u8,
+) -> horizon_client::mobs::Part {
     use glam::Vec3;
-    use horizon_client::mobs::{
-        LIMBS, Part,
-        skin_layers::{DEPTH, OUTER_PARTS},
-    };
-    fn adjust(part: &mut Part) {
+    use horizon_client::mobs::{LIMBS, Part, skin_layers::OUTER_PARTS};
+    fn adjust(part: &mut Part, original: &Part, depth: f32, mask: u8) {
         let name = part.name.as_str();
-        if OUTER_PARTS.contains(&name)
-            || LIMBS
-                .iter()
-                .any(|l| name == l.half_overlay || name == l.filler_overlay)
-        {
+        let layer = LIMBS
+            .iter()
+            .find(|l| name == l.half_overlay || name == l.filler_overlay)
+            .map_or(name, |l| l.overlay);
+        if let Some(index) = OUTER_PARTS.iter().position(|&n| n == layer) {
+            if mask & (1 << index) == 0 {
+                part.polygons.clone_from(&original.polygons);
+                return;
+            }
             let mut cap = Vec3::ZERO;
             let mut inset = Vec3::ZERO;
             for face in &mut part.polygons {
@@ -57,7 +63,7 @@ fn fit(mut model: horizon_client::mobs::Part) -> horizon_client::mobs::Part {
                 let mut edge = Vec3::ZERO;
                 if face.vertices[0][3..] != face.vertices[2][3..] {
                     cap = center;
-                    inset = normal * DEPTH;
+                    inset = normal * depth;
                 } else {
                     let side = (center - cap).dot(normal);
                     if side < 0.0 {
@@ -70,11 +76,11 @@ fn fit(mut model: horizon_client::mobs::Part) -> horizon_client::mobs::Part {
                 }
             }
         }
-        for child in &mut part.children {
-            adjust(child);
+        for (child, base) in part.children.iter_mut().zip(&original.children) {
+            adjust(child, base, depth, mask);
         }
     }
-    adjust(&mut model);
+    adjust(&mut model, original, depth, mask);
     model
 }
 
@@ -87,10 +93,27 @@ pub fn model<'a>(
     base: impl FnOnce() -> Option<&'a horizon_client::mobs::Part>,
 ) -> Option<std::sync::Arc<horizon_client::mobs::Part>> {
     use horizon_client::mobs::skin_layers;
-    let id = match arm {
+    let parts = [
+        "skin_hat",
+        "skin_jacket",
+        "skin_left",
+        "skin_right",
+        "skin_legs_l",
+        "skin_legs_r",
+    ];
+    let mask = parts.iter().enumerate().fold(0u8, |mask, (i, name)| {
+        mask | ((sodium_options::features::enabled(name) as u8) << i)
+    });
+    let pct = sodium_options::features::number("skin_depth");
+    let depth = skin_layers::DEPTH * pct as f32 / 100.;
+    let mut id = match arm {
         None => skin.to_owned(),
         Some(left) => format!("{skin}#sleeve{left}"),
     };
+    if mask != 63 || pct != 100 {
+        use std::fmt::Write;
+        let _ = write!(id, "#layers{mask}.{pct}");
+    }
     let key = (id, slim);
     if let Some(model) = game.skin_3d.borrow_mut().get(&key) {
         return Some(model);
@@ -100,8 +123,8 @@ pub fn model<'a>(
     let downloader = game.skin_downloads.borrow();
     let pixels = downloader.image(skin)?;
     let model = std::sync::Arc::new(
-        skin_layers::extrude(part, pixels, skin_layers::SIZE, skin_layers::DEPTH)
-            .map(fit)
+        skin_layers::extrude(part, pixels, skin_layers::SIZE, depth)
+            .map(|m| fit(m, part, depth, mask))
             .unwrap_or_else(|| part.clone()),
     );
     game.skin_3d.borrow_mut().insert(key, model.clone());

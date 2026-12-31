@@ -1,12 +1,7 @@
 fn animate(root: &ResourceRoot, sprites: &[RuntimeSprite]) -> std::ops::ControlFlow<ResourceRoot> {
-    use std::ops::ControlFlow::{Break, Continue};
-    // shortcut: leave other mods' generated sprites to Horizon until
-    // the SDK exposes a post-staging hook on this version.
+    // shortcut: preserve other mods' runtime sprites until Horizon exposes a post-stitch input.
     if !sprites.is_empty() {
-        return Continue(());
+        return std::ops::ControlFlow::Continue(());
     }
-    match crate::game::sodium_animation::stage(root) {
-        Some(staged) => Break(staged),
-        None => Continue(()),
-    }
+    std::ops::ControlFlow::Break(crate::game::sodium_animation::stage(root.clone()))
 }

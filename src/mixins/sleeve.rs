@@ -8,7 +8,10 @@ fn sleeve(
 ) -> std::ops::ControlFlow<()> {
     use horizon_client::mobs::{Part, render_model};
     use std::ops::ControlFlow::{Break, Continue};
-    if !game.settings.extras.three_d_skin_layers {
+    if !game.settings.extras.three_d_skin_layers
+        || !sodium_options::features::enabled("skin_sleeve")
+        || !sodium_options::features::enabled(if left { "skin_left" } else { "skin_right" })
+    {
         return Continue(());
     }
     let Some((skin, r, handle, slim)) = game.first_person_arm_skin() else {

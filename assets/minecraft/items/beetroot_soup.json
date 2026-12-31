@@ -4,7 +4,7 @@
     "property": "minecraft:using_item",
     "on_true": {
       "type": "minecraft:condition",
-      "property": "sodium_options:eating",
+      "property": "sodium_options:eat_stew",
       "on_true": {
         "type": "minecraft:range_dispatch",
         "property": "minecraft:use_duration",

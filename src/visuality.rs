@@ -84,6 +84,16 @@ fn roll(r: &mut LegacyRandom, bound: i32) -> i32 {
     r.next_int_bound(bound).unwrap_or(0)
 }
 fn spawn(engine: &mut ParticleEngine, name: &str, at: [f64; 3], color: u32) {
+    use sodium_options::features::number;
+    let rate = number("visual_rate");
+    if rate < 100 {
+        thread_local! {static RATE: std::cell::Cell<i32>=const{std::cell::Cell::new(0)};}
+        let n = RATE.get() + rate;
+        RATE.set(n % 100);
+        if n < 100 {
+            return;
+        }
+    }
     let motion = match name {
         "sodium_options:charge" => Motion::Still(7),
         "sodium_options:sparkle" => Motion::Still(6),
@@ -131,13 +141,18 @@ fn spawn(engine: &mut ParticleEngine, name: &str, at: [f64; 3], color: u32) {
             engine.set_sprite_frame(&mut p, frame as usize);
         }
         Motion::Feather | Motion::Solid => p.velocity[1] = -0.25,
-        Motion::Still(_) => p.set_full_bright(true),
+        Motion::Still(_) => p.set_full_bright(enabled("visual_bright")),
         _ => {}
     }
-    p.scale(scale);
-    p.lifetime = lifetime;
+    p.scale(scale * number("visual_size") as f32 / 100.);
+    p.lifetime = (lifetime * number("visual_life") / 100).max(1);
     let rgb = |s: u32| ((color >> s) & 255) as f32 / 255.;
-    p.rgba = [rgb(16), rgb(8), rgb(0), 1.];
+    p.rgba = [
+        rgb(16),
+        rgb(8),
+        rgb(0),
+        number("visual_alpha") as f32 / 100.,
+    ];
     engine.push(p);
 }
 
@@ -148,7 +163,7 @@ fn sparkle(engine: &mut ParticleEngine, at: [f64; 3]) {
     spawn(engine, "sodium_options:sparkle", at, 0xffffff)
 }
 fn blocks(g: &mut Game<'_>, picks: &[AnimatePick], r: &mut LegacyRandom) {
-    let soul = enabled("soul");
+    let soul = enabled("soul") && enabled("visual_soil");
     let shiny = enabled("shiny_blocks") && enabled("sparkle");
     if !soul && !shiny {
         return;
@@ -319,7 +334,8 @@ thread_local! {static MOBS:RefCell<HashMap<u32,Seen>>=RefCell::new(HashMap::new(
 fn entities(g: &mut Game<'_>, r: &mut LegacyRandom, eye: [f64; 3]) {
     let tick = g.world.game_time;
     let glint = enabled("shiny_armor") && enabled("sparkle");
-    let soul = enabled("soul");
+    let soul = enabled("soul") && enabled("visual_trails");
+    let range2 = (sodium_options::features::number("visual_range") as f64).powi(2);
     let charge = enabled("charge");
     let hit = enabled("hit_particles");
     let slime = enabled("slime");
@@ -359,7 +375,7 @@ fn entities(g: &mut Game<'_>, r: &mut LegacyRandom, eye: [f64; 3]) {
             }
             let pos = m.presentation_pose().current();
             let (x, y, z) = (pos.x, pos.y, pos.z);
-            if (x - eye[0]).powi(2) + (y - eye[1]).powi(2) + (z - eye[2]).powi(2) > 1024. {
+            if (x - eye[0]).powi(2) + (y - eye[1]).powi(2) + (z - eye[2]).powi(2) > range2 {
                 continue;
             }
             let kind = &*m.kind.id;

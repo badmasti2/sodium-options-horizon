@@ -38,8 +38,9 @@ fn advancement_card(
         1.
     };
     let elapsed = t.slide.origin.map_or(0., |o| o.elapsed().as_secs_f32()) * speed;
-    let h = ((batch.height - 45.) / total - 3.).clamp(32., 70.);
-    let width = 162f32.min(batch.width - 4.);
+    let spacing = number("toast_padding") as f32;
+    let h = ((batch.height - 45.) / total - spacing).clamp(32., number("toast_height") as f32);
+    let width = (number("toast_width") as f32).min(batch.width - 4.);
     let anchor = number("toast_anchor");
     let mut x = match anchor {
         2 => 4.,
@@ -47,9 +48,9 @@ fn advancement_card(
         _ => (batch.width - width) * 0.5,
     };
     let mut y = if anchor == 1 {
-        batch.height - 39. - h - before * (h + 3.)
+        batch.height - 39. - h - before * (h + spacing)
     } else {
-        4. + before * (h + 3.)
+        4. + before * (h + spacing)
     };
     let icon_delta = match motion {
         1 => {
@@ -118,9 +119,11 @@ fn advancement_card(
         }
     };
     center(&t.title, top, accent);
-    if let Some(name) = &t.description {
+    if enabled("toast_desc")
+        && let Some(name) = &t.description
+    {
         let lines = atlas.font.split(&name.resolve_legacy(), available);
-        if tall && lines.len() == 2 {
+        if h >= 62. && lines.len() == 2 {
             center(&lines[0], top + 12., 0xffffffff);
             center(&lines[1], top + 22., 0xffffffff);
         } else {

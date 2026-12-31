@@ -49,6 +49,10 @@ fn contains([x, y, w, h]: [f32; 4], [a, b]: [f32; 2]) -> bool {
 impl View {
     pub fn reset(&mut self) {
         *self = Self {
+            tab: crate::features::number("stats_start") as usize,
+            sort: crate::features::number("stats_sort") as usize,
+            active: crate::features::enabled("stats_active"),
+            grouped: crate::features::enabled("stats_group"),
             fresh: true,
             changed: true,
             ..Self::default()
@@ -59,7 +63,8 @@ impl View {
         self.changed = true;
     }
     pub fn scroll(&mut self, delta: f32) {
-        self.offset = (self.offset - delta * 2.).clamp(0., self.max);
+        self.offset = (self.offset - delta * crate::features::number("stats_scroll") as f32)
+            .clamp(0., self.max);
     }
     pub fn drag(&mut self, p: [f32; 2]) {
         if self.dragging && self.bar[3] > 0. {

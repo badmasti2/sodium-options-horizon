@@ -141,7 +141,7 @@ pub(super) struct Menu {
     drag: Option<Drag>,
     pub(super) group: usize,
     pub(super) tab: usize,
-    collapsed: u32,
+    collapsed: u64,
     from_mods: bool,
     jump: Option<usize>,
     picked: usize,
@@ -312,7 +312,11 @@ impl Menu {
         for (key, value) in std::mem::take(&mut self.edits) {
             if let Some(name) = key.strip_prefix("m.") {
                 host.set_setting(ID, name, &value);
-                crate::features::update(name, value == "true");
+                if let Ok(n) = value.parse::<i32>() {
+                    crate::features::set_number(name, n);
+                } else {
+                    crate::features::update(name, value == "true");
+                }
                 self.values.insert(key.to_string(), value);
             } else {
                 self.pending.edits.push((key, value));
@@ -745,6 +749,20 @@ impl Menu {
                     "shulkerboxtooltip" => "minecraft:purple_shulker_box",
                     "visuality" => "minecraft:glowstone_dust",
                     "confirmresetkeys" => "minecraft:tripwire_hook",
+                    "soulfired" => "minecraft:soul_campfire",
+                    "betteradvancements" => "minecraft:golden_apple",
+                    "betterstats" => "minecraft:writable_book",
+                    "fancytoasts" => "minecraft:golden_apple",
+                    "betterf3" => "minecraft:compass",
+                    "fastquit" => "minecraft:oak_door",
+                    "simple_datapacks" => "minecraft:knowledge_book",
+                    "deleteworldstotrash" => "minecraft:chest_minecart",
+                    "cherishedworlds" => "minecraft:nether_star",
+                    "mousetweaks" => "minecraft:hopper",
+                    "invmove" => "minecraft:leather_boots",
+                    "status_effect_bars" => "minecraft:potion",
+                    "sodiumdynamiclights" => "minecraft:lantern",
+                    "morechathistory" => "minecraft:writable_book",
                     _ => return None,
                 };
                 host.item_key(&mod_api::Identifier::parse(name).ok()?)
@@ -1260,6 +1278,8 @@ include!("screens.rs");
 include!("mods.rs");
 include!("lod.rs");
 include!("iris.rs");
+#[path = "world_menu.rs"]
+pub mod worlds;
 #[cfg(test)]
 mod tests {
     #[test]

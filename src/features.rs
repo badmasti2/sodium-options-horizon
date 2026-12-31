@@ -1,5 +1,5 @@
 //! Active settings shared by the mod API and the native rendering helpers.
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 pub const KEYS: &[&str] = &[
     "scroll",
@@ -9,6 +9,7 @@ pub const KEYS: &[&str] = &[
     "input_motion",
     "hide_indicator",
     "chat_heads",
+    "more_chat_history",
     "head_shadow",
     "ease",
     "ease_logo",
@@ -30,10 +31,82 @@ pub const KEYS: &[&str] = &[
     "shiny_blocks",
     "smooth_hotbar",
     "confirm_reset_keys",
+    "bar_hud",
+    "bar_inventory",
+    "bar_color",
+    "bar_bottom",
+    "bar_beacons",
+    "inv_move",
+    "inv_creative",
+    "inv_jump",
+    "inv_sprint",
+    "inv_background",
+    "mouse_wheel",
+    "mouse_place",
+    "mouse_collect",
+    "mouse_shift",
+    "cherished",
+    "world_trash",
+    "simple_packs",
+    "download_packs",
+    "fast_quit",
+    "better_f3",
+    "debug_shadow",
+    "debug_sides",
+    "fancy_toasts",
+    "toast_animation",
+    "toast_transparent",
+    "toast_sound",
+    "better_stats",
+    "stat_models",
+    "better_advancements",
+    "adv_fade",
+    "adv_title",
+    "soul_fire",
+    "soul_visual",
+    "soul_damage",
+    "soul_spread",
+    "soul_enchantments",
+    "dynamic_self",
+    "dynamic_entities",
+    "dynamic_water",
 ];
-const _: () = assert!(KEYS.len() <= u32::BITS as usize);
+// Key, lower bound, upper bound, step, default.
+pub const RANGES: &[(&str, i32, i32, i32, i32)] = &[
+    ("dynamic_tnt", 0, 2, 1, 1),
+    ("dynamic_creeper", 0, 2, 1, 0),
+    ("adv_size", 50, 100, 5, 100),
+    ("adv_zoom", 50, 200, 10, 100),
+    ("adv_details", 0, 2, 1, 0),
+    ("adv_order", 0, 1, 1, 0),
+    ("adv_lines", 0, 2, 1, 0),
+    ("adv_tint", 0, 3, 1, 0),
+    ("debug_colors", 0, 4, 1, 0),
+    ("debug_gap", 0, 12, 1, 5),
+    ("debug_opacity", 0, 100, 5, 55),
+    ("debug_margin", 0, 16, 1, 2),
+    ("toast_skin", 0, 7, 1, 0),
+    ("toast_motion", 0, 3, 1, 0),
+    ("toast_anchor", 0, 3, 1, 0),
+    ("toast_speed", 50, 200, 10, 100),
+];
+static LEVELS: [AtomicI32; RANGES.len()] = [const { AtomicI32::new(-1) }; RANGES.len()];
+pub fn set_number(key: &str, value: i32) {
+    if let Some(i) = RANGES.iter().position(|r| r.0 == key) {
+        LEVELS[i].store(value.clamp(RANGES[i].1, RANGES[i].2), Ordering::Relaxed);
+    }
+}
+pub fn number(key: &str) -> i32 {
+    let Some(i) = RANGES.iter().position(|r| r.0 == key) else {
+        return 0;
+    };
+    match LEVELS[i].load(Ordering::Relaxed) {
+        -1 => RANGES[i].4,
+        n => n,
+    }
+}
 
-static FLAGS: AtomicU32 = AtomicU32::new(u32::MAX);
+static FLAGS: [AtomicBool; KEYS.len()] = [const { AtomicBool::new(true) }; KEYS.len()];
 
 static REDUCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn enabled(key: &str) -> bool {
@@ -41,6 +114,7 @@ pub fn enabled(key: &str) -> bool {
         && matches!(
             key,
             "scroll"
+                | "toast_animation"
                 | "smooth_hotbar"
                 | "swapping"
                 | "ease"
@@ -53,7 +127,7 @@ pub fn enabled(key: &str) -> bool {
     }
     KEYS.iter()
         .position(|&k| k == key)
-        .is_some_and(|i| FLAGS.load(Ordering::Relaxed) & (1 << i) != 0)
+        .is_some_and(|i| FLAGS[i].load(Ordering::Relaxed))
 }
 /// SmoothGUI 2.1.2 moves only the outline. Keep fractional progress until drawing.
 pub fn hotbar_step(current: f32, target: f32, dt: f32) -> f32 {
@@ -105,11 +179,7 @@ pub fn update(key: &str, on: bool) {
         return;
     }
     if let Some(i) = KEYS.iter().position(|&k| k == key) {
-        if on {
-            FLAGS.fetch_or(1 << i, Ordering::Relaxed);
-        } else {
-            FLAGS.fetch_and(!(1 << i), Ordering::Relaxed);
-        }
+        FLAGS[i].store(on, Ordering::Relaxed);
     }
 }
 
@@ -194,6 +264,8 @@ mod tests {
     fn sender_preserves_prefixes_and_only_accepts_player_names() {
         for (line, name) in [
             ("<Alex> hello", "Alex"),
+            ("<Scout_3> hello", "Scout_3"),
+            ("[19:42] [VIP] <Scout_3> hello", "Scout_3"),
             (" [✦] [VIP] <~Test_2> hi", "Test_2"),
             ("Sam joined the game", "Sam"),
             ("Jack99: <Bob> hi", "Jack99"),

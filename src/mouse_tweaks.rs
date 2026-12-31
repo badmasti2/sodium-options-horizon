@@ -1,0 +1,285 @@
+use crate::features::enabled;
+use mod_api::{
+    ClientHost, ContainerMouseInput, ContainerMouseInputPreEvent, Flow, ItemStack, MenuClick,
+    MenuRef, MenuSlotBacking,
+    MouseButton::{self, Left, Right},
+};
+use std::cell::Cell;
+
+#[derive(Default, Clone, Copy)]
+struct Gesture {
+    menu: Option<MenuRef>,
+    button: Option<i32>,
+    last: Option<usize>,
+    start: Option<usize>,
+    replaced: bool,
+    wheel: f64,
+}
+thread_local! {static GESTURE: Cell<Gesture> = Cell::default();}
+
+fn pickup(slot: usize, button: MouseButton) -> MenuClick {
+    MenuClick::Pickup {
+        slot: Some(slot),
+        button,
+    }
+}
+fn steps(remainder: &mut f64, delta: f64) -> i32 {
+    if !delta.is_finite() || delta == 0. {
+        return 0;
+    }
+    if delta.signum() != remainder.signum() {
+        *remainder = 0.;
+    }
+    *remainder += delta;
+    let ticks = remainder.trunc().clamp(-64., 64.) as i32;
+    *remainder = remainder.fract();
+    ticks
+}
+
+// A player inventory scrolls between the hotbar and the main grid. With another
+// container open, both of those belong to the player side.
+fn side(player_menu: bool, backing: Option<MenuSlotBacking>) -> Option<bool> {
+    match backing {
+        Some(MenuSlotBacking::Player(i)) if i < 36 => Some(!player_menu || i < 9),
+        Some(MenuSlotBacking::Player(_)) => None,
+        _ => Some(false),
+    }
+}
+
+fn room(h: &dyn ClientHost, m: MenuRef, slot: usize, stack: &ItemStack) -> Option<u32> {
+    let limit = m.slot_holds(h, slot, stack)?;
+    match m.slot(h, slot)? {
+        None => Some(limit),
+        Some(s) if s.is_stackable_with(stack) => Some(limit.saturating_sub(s.count())),
+        _ => None,
+    }
+}
+
+fn wheel(h: &mut dyn ClientHost, m: MenuRef, slot: usize, ticks: i32) {
+    if ticks == 0 || !matches!(m.carried(h), Some(None)) {
+        return;
+    }
+    let Some(item) = m.slot(h, slot).flatten() else {
+        return;
+    };
+    let count = ticks.unsigned_abs();
+    if ticks < 0 {
+        if m.slot_gives(h, slot) != Some(true) {
+            return;
+        }
+        let Some(destinations) = m.quick_move_landing(h, slot) else {
+            return;
+        };
+        let result = m.slot_holds(h, slot, &item) == Some(0);
+        let mut remaining = if result {
+            item.count()
+        } else {
+            count.min(item.count())
+        };
+        let mut ops = vec![pickup(slot, Left)];
+        for to in destinations {
+            if to == slot {
+                continue;
+            }
+            let n = remaining.min(room(h, m, to, &item).unwrap_or(0));
+            if n == 0 {
+                continue;
+            }
+            if n == item.count() {
+                ops.push(pickup(to, Left));
+            } else {
+                ops.extend((0..n).map(|_| pickup(to, Right)));
+            }
+            remaining -= n;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if ops.len() == 1 || (result && remaining != 0) {
+            return;
+        }
+        if remaining > 0 || (!result && count < item.count()) {
+            ops.push(pickup(slot, Left));
+        }
+        m.click(h, &ops);
+    } else {
+        let mut remaining = count.min(room(h, m, slot, &item).unwrap_or(0));
+        if remaining == 0 {
+            return;
+        }
+        // Container IDs are server-only. The client exposes the player crafting result.
+        let player_menu = matches!(m.slot_backing(h, 0), Some(MenuSlotBacking::CraftResult));
+        let Some(ours) = side(player_menu, m.slot_backing(h, slot)) else {
+            return;
+        };
+        let mut ops = Vec::new();
+        for from in (0..m.slot_count(h).unwrap_or_default()).rev() {
+            if side(player_menu, m.slot_backing(h, from)) != Some(!ours) {
+                continue;
+            }
+            let Some(stack) = m.slot(h, from).flatten() else {
+                continue;
+            };
+            if !stack.is_stackable_with(&item) || m.slot_gives(h, from) != Some(true) {
+                continue;
+            }
+            let n = remaining.min(stack.count());
+            if n < stack.count() && m.slot_holds(h, from, &stack).unwrap_or(0) == 0 {
+                continue;
+            }
+            ops.push(pickup(from, Left));
+            if n == stack.count() {
+                ops.push(pickup(slot, Left));
+            } else {
+                ops.extend((0..n).map(|_| pickup(slot, Right)));
+                ops.push(pickup(from, Left));
+            }
+            remaining -= n;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if !ops.is_empty() {
+            m.click(h, &ops);
+        }
+    }
+}
+
+fn place_one(h: &mut dyn ClientHost, m: MenuRef, slot: usize) {
+    if let Some(stack) = m.carried(h).flatten()
+        && room(h, m, slot, &stack).unwrap_or(0) > 0
+    {
+        m.click(h, &[pickup(slot, Right)]);
+    }
+}
+
+fn collect(h: &mut dyn ClientHost, m: MenuRef, slot: usize, shift: bool) -> bool {
+    let Some(stack) = m.slot(h, slot).flatten() else {
+        return false;
+    };
+    if m.slot_gives(h, slot) != Some(true) {
+        return false;
+    }
+    match m.carried(h) {
+        Some(None) if shift && enabled("mouse_shift") => {
+            m.click(h, &[MenuClick::QuickMove { slot }])
+        }
+        Some(Some(cursor)) if enabled("mouse_collect") && cursor.is_stackable_with(&stack) => {
+            if shift {
+                return m.click(h, &[MenuClick::QuickMove { slot }]);
+            }
+            let total = cursor.count().saturating_add(stack.count());
+            if total > m.stack_limit(h, &cursor).unwrap_or(0) {
+                return false;
+            }
+            match m.slot_holds(h, slot, &cursor) {
+                Some(0) => m.click(h, &[pickup(slot, Left)]),
+                Some(max) if total <= max => m.click(h, &[pickup(slot, Left), pickup(slot, Left)]),
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+impl Gesture {
+    fn input(&mut self, h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> bool {
+        let m = event.menu;
+        if self.menu != Some(m) {
+            *self = Self {
+                menu: Some(m),
+                ..Self::default()
+            };
+        }
+        let slot = m.hovered_slot(h);
+        match event.input {
+            ContainerMouseInput::Scroll([_, delta]) if enabled("mouse_wheel") => {
+                let Some(i) = slot else { return false };
+                // Preserve normal bundle navigation and any in-progress clicks.
+                if self.button.is_some() || m.carried(h).flatten().is_some() {
+                    return false;
+                }
+                let ticks = steps(&mut self.wheel, delta);
+                wheel(h, m, i, ticks);
+                ticks != 0
+            }
+            ContainerMouseInput::Button {
+                button,
+                pressed: true,
+            } => {
+                self.button = match (button, m.carried(h)) {
+                    (0, Some(None)) if enabled("mouse_collect") || enabled("mouse_shift") => {
+                        Some(0)
+                    }
+                    (1, Some(Some(_))) if enabled("mouse_place") && slot.is_some() => Some(1),
+                    _ => None,
+                };
+                self.start = slot;
+                self.last = slot;
+                self.replaced = false;
+                false
+            }
+            ContainerMouseInput::Button {
+                button,
+                pressed: false,
+            } if self.button == Some(button) => {
+                self.button = None;
+                std::mem::take(&mut self.replaced)
+            }
+            ContainerMouseInput::Drag { button, .. } if self.button == Some(button) => {
+                if self.last == slot {
+                    return self.replaced;
+                }
+                self.last = slot;
+                if button == 1 {
+                    if !self.replaced {
+                        // Let single clicks go to Horizon. Take over only when
+                        // the drag actually leaves its original slot.
+                        m.cancel_quick_craft(h);
+                        if let Some(first) = self.start {
+                            place_one(h, m, first);
+                        }
+                        self.replaced = true;
+                    }
+                    if let Some(i) = slot {
+                        place_one(h, m, i);
+                    }
+                } else if let Some(i) = slot {
+                    self.replaced |= collect(h, m, i, event.modifiers & 1 != 0);
+                }
+                self.replaced
+            }
+            _ => false,
+        }
+    }
+}
+pub fn handle(h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> Flow {
+    GESTURE.with(|cell| {
+        let mut state = cell.take();
+        let replaced = state.input(h, event);
+        cell.set(state);
+        if replaced {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fractional_wheel_and_inventory_sides() {
+        let mut f = 0.;
+        assert_eq!(steps(&mut f, 0.4), 0);
+        assert_eq!(steps(&mut f, 0.7), 1);
+        assert_eq!(steps(&mut f, -0.8), 0);
+        assert_eq!(steps(&mut f, -0.3), -1);
+        let a = Some(MenuSlotBacking::Player(3));
+        let b = Some(MenuSlotBacking::Player(10));
+        assert_ne!(side(true, a), side(true, b));
+        assert_eq!(side(false, a), side(false, b));
+        assert_ne!(side(false, None), side(false, b));
+        assert_eq!(side(true, Some(MenuSlotBacking::Player(40))), None);
+    }
+}

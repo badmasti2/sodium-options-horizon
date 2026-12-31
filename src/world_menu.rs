@@ -1,0 +1,255 @@
+use super::{DrawContext, GREY, Point, Rect, WHITE, crop, fill, frame, shadow};
+use crate::features::enabled;
+use std::{
+    cell::RefCell,
+    collections::BTreeSet,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone)]
+pub enum Change {
+    Pin(String),
+    Move(String),
+    Open,
+    Dismiss,
+}
+enum Dialog {
+    Move(String, String),
+    Info(String),
+}
+#[derive(Default)]
+pub struct Worlds {
+    root: PathBuf,
+    stars: BTreeSet<String>,
+    rows: Vec<(String, Rect)>,
+    dialog: Option<Dialog>,
+    buttons: Vec<(Rect, Change)>,
+    next: Option<Change>,
+    server: bool,
+}
+thread_local! {static WORLDS: RefCell<Worlds> = RefCell::default();}
+pub fn with<R>(f: impl FnOnce(&mut Worlds) -> R) -> R {
+    WORLDS.with_borrow_mut(f)
+}
+
+impl Worlds {
+    pub fn start(&mut self, saves: &Path, server: bool) {
+        if self.root != saves {
+            self.root = saves.to_owned();
+            self.stars.clear();
+            match fs::read_to_string(self.file()) {
+                Ok(data) => self.stars.extend(data.lines().map(str::to_owned)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                Err(_) => self.info("Could not read favorites."),
+            }
+        }
+        if self.server != server {
+            self.dialog = None;
+            self.next = None;
+            self.server = server;
+        }
+        self.rows.clear();
+    }
+    fn file(&self) -> PathBuf {
+        self.root
+            .parent()
+            .unwrap_or(&self.root)
+            .join("config/sodium_options/cherished.txt")
+    }
+    pub fn info(&mut self, message: &str) {
+        self.dialog = Some(Dialog::Info(message.into()));
+    }
+    pub fn pinned(&self, key: &str) -> bool {
+        enabled("cherished") && self.stars.contains(key)
+    }
+    pub fn ask(&mut self, key: &str, label: &str) -> bool {
+        if self.pinned(key) {
+            self.info("Unstar this favorite before removing it.");
+            true
+        } else if enabled("world_trash") && key.starts_with("world:") {
+            self.dialog = Some(Dialog::Move(key.into(), label.into()));
+            true
+        } else {
+            false
+        }
+    }
+    pub fn row(&mut self, key: String, x: f32, y: f32) {
+        self.rows.push((key, Rect(x, y, 16., 16.)));
+    }
+    pub fn take(&mut self) -> Option<Change> {
+        self.next.take()
+    }
+    pub fn pin(&mut self, key: String) -> io::Result<()> {
+        if key.contains(['\n', '\r']) || !self.rows.iter().any(|(id, _)| *id == key) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut updated = self.stars.clone();
+        if !updated.remove(&key) {
+            updated.insert(key);
+        }
+        let path = self.file();
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension("new");
+        fs::write(
+            &tmp,
+            updated.iter().map(|k| format!("{k}\n")).collect::<String>(),
+        )?;
+        fs::rename(&tmp, path)?;
+        self.stars = updated;
+        Ok(())
+    }
+    fn button(&mut self, d: &mut dyn DrawContext, p: Point, b: Rect, name: &str, action: Change) {
+        frame(d, b, b.contains(p), true);
+        shadow(d, name, b, WHITE);
+        self.buttons.push((b, action));
+    }
+    fn draw(&mut self, d: &mut dyn DrawContext, p: Point) {
+        self.buttons.clear();
+        let [w, h] = d.size();
+        let center = (w * 0.5).floor();
+        if let Some(dialog) = &self.dialog {
+            fill(d, Rect(0., 0., w, h), 0xcf101019);
+            let y = (h * 0.5).floor() - 32.;
+            let (title, detail, action) = match dialog {
+                Dialog::Move(key, name) => (
+                    format!("Move {} to World Trash?", crop(d, name, w - 156.)),
+                    "You can recover this world from the Trash folder.".to_owned(),
+                    Some(Change::Move(key.clone())),
+                ),
+                Dialog::Info(message) => ("World Management".to_owned(), message.clone(), None),
+            };
+            shadow(d, &title, Rect(0., y, w, 18.), WHITE);
+            shadow(d, &detail, Rect(0., y + 21., w, 16.), GREY);
+            if let Some(action) = action {
+                self.button(
+                    d,
+                    p,
+                    Rect(center - 102., y + 50., 100., 20.),
+                    "Move to Trash",
+                    action,
+                );
+                self.button(
+                    d,
+                    p,
+                    Rect(center + 2., y + 50., 100., 20.),
+                    "Cancel",
+                    Change::Dismiss,
+                );
+            } else {
+                self.button(
+                    d,
+                    p,
+                    Rect(center - 50., y + 50., 100., 20.),
+                    "Back",
+                    Change::Dismiss,
+                );
+            }
+            return;
+        }
+        if !self.server && enabled("world_trash") {
+            self.button(
+                d,
+                p,
+                Rect((center + 104.).min(w - 47.), 23., 44., 20.),
+                "Trash",
+                Change::Open,
+            );
+        }
+        let mut tip = None;
+        for (key, r) in &self.rows {
+            let selected = self.pinned(key);
+            let hover = r.contains(p);
+            let color = if selected {
+                0xffffd54b
+            } else if hover {
+                WHITE
+            } else {
+                0xffb0b0b0
+            };
+            // A small pixel star stays legible even with a replacement font.
+            let mask = [
+                0x020u16, 0x020, 0x070, 0x7ff, 0x3fe, 0x1fc, 0x0f8, 0x1dc, 0x18c, 0x104,
+            ];
+            for (y, bits) in mask.iter().copied().enumerate() {
+                for x in 0..11 {
+                    if bits & (1 << x) == 0 {
+                        continue;
+                    }
+                    let inside = y > 0
+                        && y + 1 < mask.len()
+                        && (bits >> 1 & bits << 1 & mask[y - 1] & mask[y + 1]) & (1 << x) != 0;
+                    let pixel = Rect(r.0 + x as f32 + 2., r.1 + y as f32 + 3., 1., 1.);
+                    fill(
+                        d,
+                        pixel,
+                        if inside && !selected {
+                            0x90000000
+                        } else {
+                            color
+                        },
+                    );
+                }
+            }
+            if hover {
+                tip = Some(if selected {
+                    "Remove from favorites"
+                } else {
+                    "Add to favorites"
+                });
+            }
+            self.buttons.push((*r, Change::Pin(key.clone())));
+        }
+        if let Some(tip) = tip {
+            let _ = d.gui_tooltip(&[mod_api::Text::literal(tip)], p);
+        }
+    }
+}
+pub fn on_list(id: &str) -> bool {
+    matches!(id, "world_select" | "multiplayer")
+}
+pub fn modal(id: &str) -> bool {
+    on_list(id) && with(|s| s.dialog.is_some())
+}
+pub fn render(d: &mut dyn DrawContext, p: Point) {
+    with(|s| s.draw(d, p));
+}
+pub fn press(p: Point, button: i32) -> bool {
+    with(|s| {
+        if button == 0
+            && let Some((_, action)) = s.buttons.iter().find(|(b, _)| b.contains(p))
+        {
+            s.next = Some(action.clone());
+            s.dialog = None;
+            s.buttons.clear();
+            return true;
+        }
+        s.dialog.is_some()
+    })
+}
+pub fn key(key: &str) -> bool {
+    with(|s| {
+        if s.dialog.is_none() {
+            return false;
+        }
+        if key.ends_with("escape") {
+            s.dialog = None;
+            s.buttons.clear();
+            s.next = Some(Change::Dismiss);
+        }
+        true
+    })
+}
+
+thread_local! {static SAVING:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub fn saving(value: bool) {
+    SAVING.set(value);
+}
+pub fn indicator(d: &mut dyn DrawContext) {
+    if SAVING.get() {
+        let [w, _] = d.size();
+        let b = Rect(w - 112., 4., 108., 18.);
+        fill(d, b, 0xc0000000);
+        shadow(d, "Saving World...", b, WHITE);
+    }
+}

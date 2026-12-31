@@ -2,7 +2,12 @@
 // applied through the same validation, save and refresh path as its own menu.
 fn head(game: &mut Game<'_>) {
     use horizon_client::options_ui::{Event, Page};
+    crate::game::sodium_quit::poll(game);
+    sodium_options::soul::set_player(game.own_entity_id());
     crate::game::ui_motion::move_list(game);
+    if game.title.is_some() && game.screen == Screen::Playing {
+        crate::game::sodium_worlds::tick(game);
+    }
     // The initial stream inherits Auto before the first options event.
     // Change only the runtime choice. Never replace the saved user setting.
     if game.streaming.better_grass_mode == horizon_optifine::better_grass::Mode::Auto
@@ -85,6 +90,7 @@ fn head(game: &mut Game<'_>) {
                         next.extras.better_grass = next.better_grass;
                     }
                     "x.threeDSkinLayers" => next.extras.three_d_skin_layers = on,
+                    "x.dynamicLights" => next.extras.dynamic_lights = on,
                     "x.hideBlockParticles" => next.extras.hide_block_particles = on,
                     "x.lodZoomDetail" => next.extras.lod_zoom_detail = on,
                     _ => {

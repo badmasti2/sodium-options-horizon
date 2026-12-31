@@ -4,7 +4,11 @@ mod catalog;
 pub mod features;
 mod menu;
 mod metadata;
+mod mouse_tweaks;
+pub mod soul;
+pub mod statistics;
 use menu::Menu;
+pub use menu::worlds;
 use mod_api::{self, ClientHost, Flow, Hooks, Registrar, RegistrationContext, SettingSpec};
 use std::sync::{
     LazyLock, Mutex, MutexGuard,
@@ -117,6 +121,23 @@ fn only_options(screen: &mod_api::ScreenView<'_>) -> bool {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn container_mouse_input_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut mod_api::ContainerMouseInputPreEvent,
+    ) -> Flow {
+        mouse_tweaks::handle(host, event)
+    }
+    fn chat_history_capacity(
+        &self,
+        host: &dyn ClientHost,
+        _: &mut mod_api::ChatHistoryCapacityEvent,
+    ) -> Option<u32> {
+        let extend = host.setting_bool("more_chat_history").unwrap_or(true);
+        features::update("more_chat_history", extend);
+        extend.then_some(16_384)
+    }
+
     fn item_model_property(
         &self,
         host: &dyn ClientHost,
@@ -134,7 +155,74 @@ impl Hooks for Mod {
     fn item_tooltip(&self, host: &dyn ClientHost, event: &mut mod_api::ItemTooltipEvent<'_>) {
         appleskin::item_tooltip(host, event);
     }
+    fn data_pack_files(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        e: &mut mod_api::DataPackFilesEvent<'_>,
+    ) {
+        soul::enchantments(e);
+    }
+    fn enchant_effect_v2(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        e: &mut mod_api::EnchantEffectV2Event<'_>,
+    ) {
+        if e.kind == "sodium_options:soul_ignite"
+            && features::enabled("soul_fire")
+            && features::enabled("soul_enchantments")
+        {
+            soul::mark(e.victim.id());
+        }
+    }
+    fn living_incoming_damage(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        e: &mut mod_api::LivingIncomingDamageEvent<'_>,
+    ) -> Flow {
+        soul::damage(e);
+        Flow::Continue
+    }
+    fn render_entity_flames_pre(
+        &self,
+        _: &dyn ClientHost,
+        e: &mut mod_api::RenderEntityFlamesPreEvent<'_>,
+    ) -> Flow {
+        soul::select(e.id);
+        Flow::Continue
+    }
+    fn level_tick_post(&self, host: mod_api::HostSide<'_>, _: &mut mod_api::LevelTickPostEvent) {
+        if let mod_api::HostSide::Server(h) = host {
+            soul::finish_tick(h);
+        }
+    }
+    fn entity_leave_level(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        e: &mut mod_api::EntityLeaveLevelEvent<'_>,
+    ) {
+        soul::remove(e.entity);
+    }
+    fn server_stopped(&self, _: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerStoppedEvent) {
+        soul::clear();
+    }
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+        for (key, blue) in [("minecraft:soul_fire", true), ("minecraft:fire", false)] {
+            let block = registrar.block_key(key);
+            registrar.block_part(block, soul::Contact(blue));
+        }
+        for &(key, min, max, step, default) in features::RANGES {
+            let spec = SettingSpec::range(
+                key,
+                format!("sodium_options.{key}"),
+                min as f64,
+                max as f64,
+                step as f64,
+                default as f64,
+            );
+            if let Err(e) = registrar.register_setting(spec) {
+                eprintln!("Sodium Options preference {key}: {e:?}");
+            }
+        }
         for (name, on) in PREFS
             .iter()
             .copied()
@@ -203,6 +291,11 @@ impl Hooks for Mod {
                     host.setting_bool(k).unwrap_or(default).to_string(),
                 );
             }
+            for &(key, _, _, _, default) in features::RANGES {
+                let value = host.setting_f64(key).unwrap_or(default as f64) as i32;
+                features::set_number(key, value);
+                state.values.insert(format!("m.{key}"), value.to_string());
+            }
             for &k in features::KEYS {
                 let value = host.setting_bool(k).unwrap_or(true);
                 features::update(k, value);
@@ -233,7 +326,13 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenInitPostV2Event<'_>,
     ) {
+        if event.screen.id == "stats" {
+            statistics::with(|v| v.reset());
+        }
         features::update("reduced", host.setting_bool("reduced").unwrap_or(false));
+        for &(key, _, _, _, default) in features::RANGES {
+            features::set_number(key, host.setting_f64(key).unwrap_or(default as f64) as i32);
+        }
         for &key in features::KEYS {
             features::update(key, host.setting_bool(key).unwrap_or(true));
         }
@@ -272,10 +371,13 @@ impl Hooks for Mod {
         _: &dyn ClientHost,
         event: &mut mod_api::ScreenRenderPostEvent<'_>,
     ) {
+        worlds::indicator(event.draw);
         if event.screen.id == "title" {
             ui().title_buttons(event.draw, event.screen.mouse);
         } else if event.screen.id == "paused" {
             ui().pause_icon(event.draw, event.screen.mouse);
+        } else if worlds::on_list(event.screen.id) {
+            worlds::render(event.draw, event.screen.mouse);
         }
     }
     fn screen_mouse_button_pressed_pre(
@@ -283,7 +385,15 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>,
     ) -> Flow {
+        if statistics::on(event.screen.id)
+            && statistics::with(|v| v.press(event.screen.mouse, event.button))
+        {
+            return Flow::Cancel;
+        }
         let p = event.screen.mouse;
+        if worlds::on_list(event.screen.id) && worlds::press(p, event.button) {
+            return Flow::Cancel;
+        }
         if event.screen.id == "title" && event.button == 0 && ui().title_press(p) {
             return Flow::Cancel;
         }
@@ -304,6 +414,13 @@ impl Hooks for Mod {
         _: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> Flow {
+        if worlds::modal(event.screen.id) {
+            return Flow::Cancel;
+        }
+        if statistics::on(event.screen.id) {
+            statistics::with(|v| v.dragging = false);
+            return Flow::Cancel;
+        }
         if !only_options(event.screen) {
             return Flow::Continue;
         }
@@ -319,6 +436,13 @@ impl Hooks for Mod {
         _: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseDraggedPreEvent<'_>,
     ) -> Flow {
+        if worlds::modal(event.screen.id) {
+            return Flow::Cancel;
+        }
+        if statistics::on(event.screen.id) {
+            statistics::with(|v| v.drag(event.screen.mouse));
+            return Flow::Cancel;
+        }
         if !only_options(event.screen) {
             return Flow::Continue;
         }
@@ -334,6 +458,13 @@ impl Hooks for Mod {
         _: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>,
     ) -> Flow {
+        if worlds::modal(event.screen.id) {
+            return Flow::Cancel;
+        }
+        if statistics::on(event.screen.id) {
+            statistics::with(|v| v.scroll(event.scroll[1] as f32));
+            return Flow::Cancel;
+        }
         if !only_options(event.screen) {
             return Flow::Continue;
         }
@@ -353,6 +484,13 @@ impl Hooks for Mod {
         _: &dyn ClientHost,
         event: &mut mod_api::ScreenCharTypedPreEvent<'_>,
     ) -> Flow {
+        if worlds::modal(event.screen.id) {
+            return Flow::Cancel;
+        }
+        if statistics::on(event.screen.id) && event.modifiers & 6 == 0 {
+            statistics::with(|v| v.type_char(event.c));
+            return Flow::Cancel;
+        }
         if !only_options(event.screen) {
             return Flow::Continue;
         }
@@ -374,6 +512,14 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenKeyPressedPreEvent<'_>,
     ) -> Flow {
+        if statistics::on(event.screen.id)
+            && statistics::with(|v| v.key(event.key, event.modifiers & 2 != 0))
+        {
+            return Flow::Cancel;
+        }
+        if worlds::on_list(event.screen.id) && worlds::key(event.key) {
+            return Flow::Cancel;
+        }
         if !only_options(event.screen) {
             return Flow::Continue;
         }

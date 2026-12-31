@@ -192,6 +192,48 @@ pub fn details(id: &str) -> [&'static str; 6] {
             "https://github.com/PinkGoosik/visuality",
             "",
         ],
+        "morechathistory" => [
+            "JackFred2", "CC0-1.0", "https://github.com/JackFred2/MoreChatHistory", "https://github.com/JackFred2/MoreChatHistory/issues", "https://github.com/JackFred2/MoreChatHistory", "",
+        ],
+        "sodiumdynamiclights" => [
+            "ol1v3", "MIT", "https://github.com/txnimc/SodiumDynamicLights", "https://github.com/txnimc/SodiumDynamicLights/issues", "https://github.com/txnimc/SodiumDynamicLights", "",
+        ],
+        "status_effect_bars" => [
+            "A5b84", "LGPL-3.0", "https://github.com/A5b84/status-effect-bars", "https://github.com/A5b84/status-effect-bars/issues", "https://github.com/A5b84/status-effect-bars", "",
+        ],
+        "invmove" => [
+            "PieKing1215", "LGPL-3.0", "https://github.com/PieKing1215/InvMove", "https://github.com/PieKing1215/InvMove/issues", "https://github.com/PieKing1215/InvMove", "",
+        ],
+        "mousetweaks" => [
+            "YaLTeR", "BSD-3-Clause", "https://github.com/YaLTeR/MouseTweaks", "https://github.com/YaLTeR/MouseTweaks/issues", "https://github.com/YaLTeR/MouseTweaks", "",
+        ],
+        "cherishedworlds" => [
+            "Illusive Soulworks", "LGPL-3.0-or-later", "https://github.com/illusivesoulworks/cherishedworlds", "https://github.com/illusivesoulworks/cherishedworlds/issues", "https://github.com/illusivesoulworks/cherishedworlds", "",
+        ],
+        "deleteworldstotrash" => [
+            "Fuzss", "MPL-2.0", "https://github.com/Fuzss/delete-worlds-to-trash", "https://github.com/Fuzss/delete-worlds-to-trash/issues", "https://github.com/Fuzss/delete-worlds-to-trash", "",
+        ],
+        "simple_datapacks" => [
+            "BizCub", "MIT", "https://github.com/BizCub/simple-datapacks", "https://github.com/BizCub/simple-datapacks/issues", "https://github.com/BizCub/simple-datapacks", "",
+        ],
+        "fastquit" => [
+            "contaria", "MIT", "https://github.com/contariaa/FastQuit", "https://github.com/contariaa/FastQuit/issues", "https://github.com/contariaa/FastQuit", "",
+        ],
+        "betterf3" => [
+            "TreyRuffy", "MIT", "https://github.com/TreyRuffy/BetterF3", "https://github.com/TreyRuffy/BetterF3/issues", "https://github.com/TreyRuffy/BetterF3", "",
+        ],
+        "fancytoasts" => [
+            "Bivrik", "MIT", "https://github.com/Bivrik/FancyToasts", "https://github.com/Bivrik/FancyToasts/issues", "https://github.com/Bivrik/FancyToasts", "",
+        ],
+        "betterstats" => [
+            "TheCSDev", "TheCSDev custom licence", "https://github.com/TheCSDev/betterstats", "https://github.com/TheCSDev/betterstats/issues", "https://github.com/TheCSDev/betterstats", "",
+        ],
+        "betteradvancements" => [
+            "way2muchnoise", "Don't Be a Jerk (non-commercial)", "https://github.com/way2muchnoise/BetterAdvancements", "https://github.com/way2muchnoise/BetterAdvancements/issues", "https://github.com/way2muchnoise/BetterAdvancements", "",
+        ],
+        "soulfired" => [
+            "Crystal Nest", "Crystal Nest Community License", "https://github.com/Crystal-Nest/soul-fire-d", "https://github.com/Crystal-Nest/soul-fire-d/issues", "https://github.com/Crystal-Nest/soul-fire-d", "",
+        ],
         _ => [""; 6],
     }
 }

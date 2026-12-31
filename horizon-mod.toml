@@ -1,7 +1,7 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.1.1"
-description = "Sodium-style menus, smooth UI and hotbar motion, chat and inventory tools, visuals, AppleSkin and a Reset Keys confirmation."
+version = "1.2.0"
+description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"
 side = "client"
@@ -355,4 +355,424 @@ ordinal = 0
 require = 1
 bindings = [
  { name = "icons", ty = "[(f32, f32, &'static str); 4]", value = "$value" },
+]
+
+[[native.module]]
+id = "sodium_duration"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_duration"
+source = "src/effect_bars.rs"
+
+[[native.mixin]]
+id = "effect_hud"
+target = "horizon_client::game::potions::Game<'_>::draw_effect_icons"
+kind = "AFTER_CALL"
+result = "()"
+helper = "src/mixins/effect_hud.rs"
+selector = "hud_layout::paint"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "draws", ty = "&[horizon_client::hud_layout::GuiDraw]", value = "$local_ref:draws:0" },
+]
+
+[[native.mixin]]
+id = "effect_inventory"
+target = "horizon_client::game::potions::Game<'_>::draw_inventory_effects"
+kind = "HEAD"
+helper = "src/mixins/effect_inventory.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "origin", ty = "(f32, f32)", value = "origin" },
+ { name = "width", ty = "i32", value = "image_width" },
+]
+
+[[native.mixin]]
+id = "history_default"
+target = "horizon_client_render::chat::Chat::push_message"
+kind = "HEAD"
+helper = "src/mixins/history_default.rs"
+bindings = [
+ { name = "chat", ty = "&mut Chat", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "inventory_movement"
+target = "horizon_client::game::native_hooks::movement_input::Game<'_>::mod_movement_keys"
+kind = "HEAD"
+helper = "src/mixins/inventory_movement.rs"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "input", ty = "&mut horizon_client::sprint::Keys", value = "&mut keys" },
+]
+
+[[native.mixin]]
+id = "inventory_background"
+target = "horizon_client::game::screen_backgrounds::Game<'_>::render_transparent_background"
+kind = "HEAD"
+helper = "src/mixins/inventory_background.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.module]]
+id = "sodium_worlds"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_worlds"
+source = "src/world_lists.rs"
+
+[[native.mixin]]
+id = "world_removal"
+target = "horizon_client::game::native_hooks::Game<'_>::decide_screen"
+kind = "HEAD"
+helper = "src/mixins/world_removal.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "next", ty = "&ScreenView<'_>", value = "new" },
+]
+
+[[native.module]]
+id = "sodium_shared"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_shared"
+source = "src/shared_packs.rs"
+
+[[native.mixin]]
+id = "shared_repository"
+target = "horizon_client::game::pack_finders::data_packs"
+kind = "RETURN"
+helper = "src/mixins/shared_repository.rs"
+bindings = [
+ { name = "packs", ty = "Vec<std::sync::Arc<DataPack>>", value = "$value" },
+]
+
+[[native.mixin]]
+id = "shared_picker"
+target = "horizon_client::game::world_session::Game<'_>::title_action"
+kind = "MODIFY_ARG"
+helper = "src/mixins/shared_picker.rs"
+selector = "self.ui.options.open_data_packs"
+ordinal = 0
+require = 1
+argument = 3
+bindings = [
+ { name = "packs", ty = "Vec<horizon_client::pack_screen::PackInfo>", value = "$value" },
+]
+
+[[native.module]]
+id = "sodium_quit"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_quit"
+source = "src/fast_quit.rs"
+
+[[native.mixin]]
+id = "save_in_background"
+target = "horizon_client::game::saving::Game<'_>::poll_closing_save"
+kind = "HEAD"
+helper = "src/mixins/save_in_background.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "saving_singleplayer"
+target = "horizon_client::game::remote::connection::Game<'_>::leave_server_with"
+kind = "MODIFY_VARIABLE"
+helper = "src/mixins/saving_singleplayer.rs"
+variable = { name = "single_player", ordinal = 0, at = "LOAD" }
+ordinal = 0
+require = 3
+bindings = [
+ { name = "local", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "wait_before_quit"
+target = "horizon_client::game::saving::Game<'_>::begin_closing_save"
+kind = "HEAD"
+helper = "src/mixins/wait_before_quit.rs"
+cancellable = true
+bindings = [
+ { name = "quit", ty = "bool", value = "quit" },
+]
+
+[[native.mixin]]
+id = "wait_before_play"
+target = "horizon_client::game::world_session::Game<'_>::title_action"
+kind = "HEAD"
+helper = "src/mixins/wait_before_play.rs"
+cancellable = true
+bindings = [
+ { name = "action", ty = "&Action", value = "&action" },
+]
+
+[[native.module]]
+id = "sodium_debug"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_debug"
+source = "src/debug_view.rs"
+
+[[native.mixin]]
+id = "readable_debug"
+target = "horizon_client::game::debug_keys::Game<'_>::draw_debug_overlay_under"
+kind = "BEFORE_CALL"
+helper = "src/mixins/readable_debug.rs"
+selector = "hud_layout::paint"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "draws", ty = "&mut [hud_layout::GuiDraw]", value = "$local_mut:draws:0" },
+ { name = "batch", ty = "&HudBatch", value = "&*batch" },
+]
+
+[[native.mixin]]
+id = "advancement_card"
+target = "horizon_client::game::advancements::Game<'_>::draw_toast"
+kind = "HEAD"
+helper = "src/mixins/advancement_card.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "index", ty = "usize", value = "index" },
+]
+
+[[native.mixin]]
+id = "advancement_chime"
+target = "horizon_client::game::advancements::Game<'_>::add_advancement_toast"
+kind = "BEFORE_CALL"
+helper = "src/mixins/advancement_chime.rs"
+selector = "self.adv.toasts.push_back"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "toast", ty = "&Toast", value = "&toast" },
+]
+
+[[native.module]]
+id = "sodium_stats"
+file = "crates/horizon-client/src/game/interface/stats_screen.rs"
+name = "sodium_stats"
+source = "src/stats_view.rs"
+
+[[native.bridge]]
+id = "stat_mob"
+kind = "INVOKE"
+target = "horizon_client::game::mount_menu::Game<'_>::draw_mob_preview"
+
+[[native.mixin]]
+id = "stat_panel"
+target = "horizon_client::game::stats_screen::Game<'_>::draw_stats"
+kind = "HEAD"
+helper = "src/mixins/stat_panel.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "advancement_tree"
+target = "horizon_client::game::advancements_screen::Game<'_>::draw_advancements"
+kind = "HEAD"
+helper = "src/mixins/advancement_tree.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "tree_mouse"
+target = "horizon_client::game::advancements_screen::Game<'_>::advancements_mouse"
+kind = "HEAD"
+helper = "src/mixins/tree_mouse.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[native.mixin]]
+id = "tree_drag"
+target = "horizon_client::game::advancements_screen::Game<'_>::adv_scroll_by"
+kind = "HEAD"
+helper = "src/mixins/tree_drag.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "dx", ty = "f64", value = "dx" },
+ { name = "dy", ty = "f64", value = "dy" },
+]
+
+[[native.mixin]]
+id = "tree_zoom"
+target = "horizon_client::game::advancements_screen::Game<'_>::advancements_scroll"
+kind = "HEAD"
+helper = "src/mixins/tree_zoom.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "amount", ty = "f32", value = "y" },
+]
+
+[[native.module]]
+id = "sodium_tree"
+file = "crates/horizon-client/src/game/interface/advancements_screen.rs"
+name = "sodium_tree"
+source = "src/advancement_tree.rs"
+
+[[native.module]]
+id = "sodium_fire"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_fire"
+source = "src/soul_flames.rs"
+
+[[native.mixin]]
+id = "blue_mob"
+target = "horizon_client::game::frame_geometry::Game<'_>::mob_flame_geometry"
+kind = "WRAP_OPERATION"
+helper = "src/mixins/blue_mob.rs"
+selector = "horizon_client::fire_render::flames"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "at", ty = "[f64;3]", value = "$arg0" },
+ { name = "width", ty = "f32", value = "$arg1" },
+ { name = "height", ty = "f32", value = "$arg2" },
+ { name = "cam", ty = "glam::DVec3", value = "$arg3" },
+ { name = "yaw", ty = "f32", value = "$arg4" },
+ { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg5" },
+ { name = "light", ty = "u8", value = "$arg6" },
+ { name = "out", ty = "&mut Vec<horizon_client::mesher::Vertex>", value = "$arg7" },
+ { name = "paint", ty = "impl FnOnce([f64;3], f32, f32, glam::DVec3, f32, &std::collections::HashMap<String, horizon_client::hud::Rect>, u8, &mut Vec<horizon_client::mesher::Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "blue_player"
+target = "horizon_client::game::frame_geometry::Game<'_>::own_player_flame_geometry"
+kind = "WRAP_OPERATION"
+helper = "src/mixins/blue_player.rs"
+selector = "horizon_client::fire_render::flames"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "at", ty = "[f64;3]", value = "$arg0" },
+ { name = "width", ty = "f32", value = "$arg1" },
+ { name = "height", ty = "f32", value = "$arg2" },
+ { name = "cam", ty = "glam::DVec3", value = "$arg3" },
+ { name = "yaw", ty = "f32", value = "$arg4" },
+ { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg5" },
+ { name = "light", ty = "u8", value = "$arg6" },
+ { name = "out", ty = "&mut Vec<horizon_client::mesher::Vertex>", value = "$arg7" },
+ { name = "paint", ty = "impl FnOnce([f64;3], f32, f32, glam::DVec3, f32, &std::collections::HashMap<String, horizon_client::hud::Rect>, u8, &mut Vec<horizon_client::mesher::Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "blue_drop"
+target = "horizon_client::game::item_draw::Game<'_>::dropped_item_flames"
+kind = "WRAP_OPERATION"
+helper = "src/mixins/blue_drop.rs"
+selector = "horizon_client::fire_render::flames"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "at", ty = "[f64;3]", value = "$arg0" },
+ { name = "width", ty = "f32", value = "$arg1" },
+ { name = "height", ty = "f32", value = "$arg2" },
+ { name = "cam", ty = "glam::DVec3", value = "$arg3" },
+ { name = "yaw", ty = "f32", value = "$arg4" },
+ { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg5" },
+ { name = "light", ty = "u8", value = "$arg6" },
+ { name = "out", ty = "&mut Vec<horizon_client::mesher::Vertex>", value = "$arg7" },
+ { name = "paint", ty = "impl FnOnce([f64;3], f32, f32, glam::DVec3, f32, &std::collections::HashMap<String, horizon_client::hud::Rect>, u8, &mut Vec<horizon_client::mesher::Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "blue_preview"
+target = "horizon_client::game::perspective::player_preview_quads_no_cull"
+kind = "WRAP_OPERATION"
+helper = "src/mixins/blue_preview.rs"
+selector = "horizon_client::fire_render::flames"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "at", ty = "[f64;3]", value = "$arg0" },
+ { name = "width", ty = "f32", value = "$arg1" },
+ { name = "height", ty = "f32", value = "$arg2" },
+ { name = "cam", ty = "glam::DVec3", value = "$arg3" },
+ { name = "yaw", ty = "f32", value = "$arg4" },
+ { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg5" },
+ { name = "light", ty = "u8", value = "$arg6" },
+ { name = "out", ty = "&mut Vec<horizon_client::mesher::Vertex>", value = "$arg7" },
+ { name = "paint", ty = "impl FnOnce([f64;3], f32, f32, glam::DVec3, f32, &std::collections::HashMap<String, horizon_client::hud::Rect>, u8, &mut Vec<horizon_client::mesher::Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "blue_screen"
+target = "horizon_client_render::screen_effects::ScreenEffects::build"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/blue_screen.rs"
+selector = "sprite(\"block/fire_1\")"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "normal", ty = "Option<[f32;4]>", value = "$value" },
+ { name = "input", ty = "&ScreenInputs", value = "input" },
+]
+
+[[native.mixin]]
+id = "blue_projectile0"
+target = "horizon_client::game::creatures::flame_geometry"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/blue_projectile0.rs"
+selector = "atlas.sprites.get(\"block/fire_0\").copied()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "normal", ty = "Option<horizon_client::hud::Rect>", value = "$value" },
+ { name = "atlas", ty = "&horizon_client::hud::HudAtlas", value = "atlas" },
+]
+
+[[native.mixin]]
+id = "blue_projectile1"
+target = "horizon_client::game::creatures::flame_geometry"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/blue_projectile1.rs"
+selector = "atlas.sprites.get(\"block/fire_1\").copied()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "normal", ty = "Option<horizon_client::hud::Rect>", value = "$value" },
+ { name = "atlas", ty = "&horizon_client::hud::HudAtlas", value = "atlas" },
+]
+
+[[native.mixin]]
+id = "soul_bow"
+target = "horizon_client::game::projectile_spawned::Game<'_>::on_projectile_spawned"
+kind = "HEAD"
+helper = "src/mixins/soul_bow.rs"
+bindings = [
+ { name = "id", ty = "u32", value = "id" },
+ { name = "stack", ty = "&ItemStack", value = "stack" },
+]
+
+[[native.mixin]]
+id = "light_filters"
+target = "horizon_client::game::dynamic_lights::Game<'_>::gather_dynamic_lights"
+kind = "HEAD"
+helper = "src/mixins/light_filters.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "camera", ty = "DVec3", value = "camera" },
+ { name = "alpha", ty = "f64", value = "alpha" },
 ]

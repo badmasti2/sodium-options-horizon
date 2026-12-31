@@ -1,37 +1,24 @@
-# v1.0.0 verification
+# Release verification for 1.1.1
 
-| Check | Result |
+The public launcher archive was built for Windows x64 using Horizon `nightly-2026-12-30-66610a2`, game data 26.4.1, Mod API 0.2 and Rust 1.99.1. It contains one native mod, `sodium_options`.
+
+## Checks completed
+
+| Area | Evidence |
 | --- | --- |
-| Pinned launcher build | Passed on Windows x64 with Horizon nightly-2026-12-24-ee172b7, Rust 1.99.1 and the optimized native SDK. |
-| Package identity | All 30 archive members matched the files staged for compilation byte for byte. Both native DLL hashes matched the launcher's manifest. |
-| Rust tests | 7 passed, 0 failed. See [test instructions](BUILD.md#run-the-tests). |
-| Menu session | 93 controller steps, including waits and captures, completed without a controller error. The game exited cleanly. |
-| World session | Entered a temporary creative Overworld and opened video settings at 1280 × 720. The log reported one custom animation staged. The game exited cleanly. |
-| Personal icons | A separate private test confirmed the 20 PNG files matched the local reference package. It is excluded from release assets. |
+| Native build | The launcher produced the mod and integration libraries. All 410 archive entries matched the source in the resulting native version byte for byte. |
+| Rust suite | 18 tests passed. See [build instructions](BUILD.md#run-the-tests). |
+| Game Menu | The fifth icon opened Mods. The old corner position had no effect. Escape returned to pause. |
+| Title and menus | Opened Mods, Options, Video Settings and the shader picker in an isolated title profile. |
+| In-world shaders | Exercised preview, F1, staging, Apply, Cancel and pack settings. Applied Shallows and turned shaders off. The last selected pack remained in settings. |
+| Windows ZIP | Both DLL hashes matched the embedded manifest. The embedded source files matched every entry of the public launcher archive. |
 
-## Precompiled Windows ZIP
+The four public client sessions ran offscreen at 1920 × 1080 in disposable profiles. The checks cover the launcher build. The separate Windows ZIP uses libraries compiled with local paths removed. Its final public binaries were checked by hash and source correspondence only.
 
-The separate ZIP was extracted to a new directory and prepared with the pinned launcher's cached runtime. An offscreen Windows x64 session opened Mods, Options and Video Settings. A second session entered a temporary creative Overworld and opened Video Settings from the pause menu. Both exited with code 0 and a null smoke-report error. The world test logged a dropped guest leave notification during local server shutdown. Multiplayer was not tested.
+These checks do not establish compatibility with other Horizon versions, every shader or resource pack, every server, or all hardware. OS-level file drops were not exercised. See the [feature limits](../README.md#compatibility-and-limitations).
 
-The loaded DLL hashes matched the manifest in both sessions. These hashes differ from a normal launcher build because the standalone DLLs were compiled with remapped paths.
+## Verify a download
 
-- `sodium_options.dll` — `d1180acd30ece26e378530422dea02062ccf3bb299abda37d6f0755b99c068c9`
-- `horizon_patch.dll` — `7020bd05b7ed06c16c4ccdec2bfedca6d030ae80ca20e959f405fa4033766507`
+Download SHA256SUMS.txt and the desired archive from the [release page](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.1.1). Run `Get-FileHash -Algorithm SHA256` on the downloaded file, then compare the result with the entry for its exact filename. The three checksums cover the project downloads. GitHub also generates its own source archives from the tag.
 
-## Launcher package identity
-
-- Public download SHA-256 — `493bcfb5837f30912f02655058a3da575a9b92a595b17301f3574e7008a7c845`
-- Launcher source fingerprint — `5da5a21e09ea9fc2615727f66ba53965e8382397ba39a48691d743bbd4e38054`
-- Test instance build — `native-ee172b7-e9e50d089b02`
-
-The download checksum covers the ZIP bytes. Horizon fingerprints the unpacked native source separately.
-
-## What the menu test exercised
-
-The 1920 × 1080 test opened the title-screen Mods button, configured 3D Skin Layers, returned to Options, moved the FOV slider and read back 70 and 109 degrees. It set LOD radius to 256 chunks, selected reduced far detail, toggled clouds, entered Advanced and saved. Back discarded a subsequent pending reset.
-
-The Iris picker selected Shallows 0.3.52. The renderer logged shader compilation, the saved key changed to `horizon:shallows`, and the pack editor opened. Disabling shaders cleared the key. Horizon logged an empty-pack lookup while switching off, then rebuilt the renderer and continued. The test also dismissed the donation button.
-
-## Scope
-
-These checks exercise startup, rendering and the principal controls. They do not certify every resource pack, verify every animation frame or cover long multiplayer sessions. Audio was disabled for offscreen testing. The [performance report](BENCHMARKS.md) covers earlier development builds.
+The public launcher archive has SHA-256 `ad0e2abb63c013ae533c40cf5da4824879a711191ed9992cd5ab791775d2ee00`.

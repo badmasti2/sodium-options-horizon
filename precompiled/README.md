@@ -1,27 +1,29 @@
-# Sodium Options for Horizon v1.0.0 · Precompiled Windows x64 mod
+# Sodium Options for Horizon 1.1.1 · Precompiled Windows x64
 
-Use this ZIP if you have already built a native mod on Horizon `nightly-2026-12-24-ee172b7`. It contains the compiled mod and its five Horizon hooks. The regular nightly executable alone cannot load them. You need the matching native runtime files cached by Horizon Launcher, plus Minecraft Java Edition 26.4.1 resources prepared from your own installation. For a fresh setup use [the launcher .hmod](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.0.0) instead.
+This ZIP supplies the two compiled mod libraries, their source, generated patch source and notices. Use it with the matching native runtime from Horizon Launcher and Minecraft Java Edition 26.4.1 resources from your own installation. The native runtime and game are separate downloads.
 
-## Run separately
+**For normal play**, install [sodium_options.hmod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.1.1/sodium_options.hmod) through Horizon Launcher. The ZIP is an alternative for people who already have a native build of `nightly-2026-12-30-66610a2` cached. The stock executable alone cannot load these DLLs.
 
-1. Compare the ZIP's SHA-256 with the release checksums. Extract to a **new empty folder**. Do not copy the DLLs over an existing Horizon installation.
-2. Review the script and source before running. The native code runs with your Windows permissions. The launcher does not manage this separate copy.
-3. In PowerShell in the extracted folder, run the commands below. Adjust the launcher home if needed. Preparation checks the runtime and mod DLL hashes and copies files locally without downloading or compiling anything.
+## Isolated launch
+
+1. Check the ZIP against SHA256SUMS.txt. Extract to a new empty folder.
+2. Review Prepare.ps1 and the included sources. Native libraries run with your Windows permissions.
+3. From the extracted folder run the following in PowerShell. The script copies matching local runtime files into a new directory. Do not put the DLLs in your normal Horizon installation.
 
 ```powershell
-$launcher = Join-Path $env:APPDATA 'horizon-launcher'
-.\Prepare.ps1 -LauncherHome $launcher
-$resources = Join-Path $launcher 'versions\nightly-2026-12-24-ee172b7\.local\horizon-client\26.4.1'
+.\Prepare.ps1
+$resources = Join-Path $env:APPDATA 'horizon-launcher/versions/nightly-2026-12-30-66610a2/.local/horizon-client/26.4.1'
 $game = Join-Path $PWD 'game'
 New-Item -ItemType Directory -Path $game -ErrorAction Stop | Out-Null
-'mod.sodium_options:true' | Set-Content -Encoding ascii "$game\horizon-mods.txt"
-.\client\horizon-client.exe --home $game --game-dir $game --resources $resources
+'mod.sodium_options:true' | Set-Content (Join-Path $game 'horizon-mods.txt') -Encoding ascii
+& .\client\horizon-client.exe --home $game --game-dir $game --resources $resources
 ```
 
-For later launches, set the three path variables again and run only the final command. Keep the `game` folder if you want to keep this profile's worlds and settings. Do not add other native mods to this build. For multiple native mods, let the launcher build them together.
+This starts a separate profile with no saved worlds. Use the Launcher for ordinary play.
+See horizon-native-mods/sodium_options/LICENSE for attribution and patch-source for generated integration code and Horizon notices.
 
-## Source and notices
+## Rebuilding and upgrading
 
-The mod source, MIT licence and artwork credits are in `horizon-native-mods/sodium_options`. The separate source ZIP includes the packaging scripts and [build instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v1.0.0/docs/BUILD.md).
+The two DLLs were compiled with local paths removed. The script verifies the pinned hashes of the matching runtime and mod libraries before copying files. If any file is missing or different, use the Launcher package for this exact Horizon revision. Keep your existing worlds closed while testing.
 
-The generated patch modifies five functions from [Horizon ee172b7](https://github.com/horizon-rust/horizon/tree/ee172b7b26ebc080a62d0914363e5e3c4de68c84) to call this mod. The modified functions, generated entry modules, SDK dependency list, Horizon notices and LGPL v3 and GPL v3 texts are in `patch-source`. Horizon code remains under LGPL-3.0-or-later. You can rebuild or replace the libraries and debug your modifications. No game executable or prepared Minecraft assets are included.
+The [v1.1.1 source](https://github.com/badmasti2/sodium-options-horizon/tree/v1.1.1) includes the build scripts, dependency pins and [rebuild instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v1.1.1/docs/BUILD.md). The patch integrates the mod with Horizon’s native hooks. Horizon code remains under LGPL-3.0-or-later. See the Horizon licence, GPL text and third-party notices in `patch-source/`. You can rebuild the DLLs with the corresponding source and matching SDK.

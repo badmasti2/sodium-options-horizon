@@ -1,32 +1,31 @@
-# Sodium Options for Horizon v1.0.0
+# Sodium Options for Horizon v1.1.1
 
-First standalone release for Windows x64, Horizon `nightly-2026-12-24-ee172b7` and Minecraft Java Edition 26.4.1.
-
-Search video settings, browse installed mods and integrations, choose shaders and configure Horizon’s native distant terrain. This release also adds support for compatible animation properties and improves how Horizon handles skin layers and first-person sleeves.
+Menu, HUD and inventory improvements for **Windows x64**, **Horizon nightly-2026-12-30-66610a2** and **Minecraft Java Edition 26.4.1**. This standalone native mod includes the changes since the last public version, v1.0.0.
 
 ## Downloads
 
-- **Precompiled Windows x64 ZIP** (`sodium-options-horizon-1.0.0-windows-x64.zip`) includes the two compiled libraries, generated patch source and setup script. Requires the matching native runtime already cached by Horizon Launcher. Extract into an empty folder and follow the [Windows instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v1.0.0/precompiled/README.md). It runs separately from the launcher.
-- **Source ZIP** (`sodium-options-horizon-1.0.0-source.zip`) includes the complete project, packaging scripts, instructions and tests.
-- **Launcher package** (`sodium_options.hmod`) is recommended for a new setup. The launcher compiles it locally.
+- [sodium_options.hmod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.1.1/sodium_options.hmod) is the recommended launcher install. Horizon compiles its native source for your instance.
+- [Windows x64 ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.1.1/sodium-options-horizon-1.1.1-windows-x64.zip) contains the compiled mod and patch libraries, generated source and setup script. It requires the matching cached native runtime. Follow the [isolated setup](https://github.com/badmasti2/sodium-options-horizon/blob/v1.1.1/precompiled/README.md).
+- [Complete source ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.1.1/sodium-options-horizon-1.1.1-source.zip) includes the public assets, build scripts, documentation and notices. See the [build guide](https://github.com/badmasti2/sodium-options-horizon/blob/v1.1.1/docs/BUILD.md).
+- [SHA256SUMS.txt](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.1.1/SHA256SUMS.txt) lists the hashes of the three project downloads.
 
-Check each download against `SHA256SUMS.txt`. Native libraries run with your account's permissions. Review the code and scripts before running them.
+## Changes
 
-## Install the launcher package
+- Updated the native integrations for the December 30 Horizon revision. The Mods button now sits beside Feedback in the pause row.
+- Updated the shader picker, pack selection, Apply and Cancel behaviour, and in-world preview. Horizon continues to render the shaders and supply pack settings and distant terrain.
+- Added smooth scrolling, animated inventory swaps and a separate smooth hotbar switch. The held item still changes immediately.
+- Added chat animation, chat heads, menu transitions, connected grass, staged eating, resource reload controls, shulker previews, particles and AppleSkin information.
+- Added confirmation before resetting all key bindings.
 
-1. Prepare the pinned nightly with [Horizon Launcher](https://playhorizon.dev/download) and close the game.
-2. Download `sodium_options.hmod`. Verify its SHA-256 against `SHA256SUMS.txt`.
-3. Put the archive in the instance's `horizon-native-mods` folder. Add or update `mod.sodium_options:true` in `horizon-mods.txt` beside `options.txt`.
-4. Review the source and native trust prompt. Native mods run with your account’s permissions. Allow the launcher to build it if you trust it.
-5. Open **Options → Video Settings**. The fourth small title button opens Mods.
+## Installing or upgrading
 
-## Before you install
+1. Back up your worlds. Close the game and prepare the exact Horizon version above. Move any older copy of the mod outside the instance.
+2. Verify the download with `Get-FileHash .\sodium_options.hmod -Algorithm SHA256`. Keep one unopened `sodium_options.hmod` in the instance’s `horizon-native-mods` folder.
+3. Set `mod.sodium_options:true` in `horizon-mods.txt`, preserving other settings. Review the native code before trusting it. Native mods run with your Windows permissions.
+4. Let Horizon Launcher build and select the native version. Confirm `sodium_options 1.1.1` is present. **Leave any world with a missing-mod warning closed.** Open **Options → Video Settings** to configure the mod.
 
-- This is a settings and compatibility mod. It is not intended to improve Horizon’s performance. Earlier tests measured both native runtime overhead and additional mod overhead.
-- Only the pinned nightly was tested. Shader and connected texture support depend on Horizon. Distant generation controls without a native equivalent are disabled.
-- The public build uses in-game icons where third-party logos are omitted. No JARs, packs, client executables or private artwork archive are included.
-- Seven Rust tests, isolated menu checks and a temporary world smoke test passed.
+## Scope
 
-The source ZIP contains the code, build script, test instructions and licences. See the [README](https://github.com/badmasti2/sodium-options-horizon#readme), [verification](https://github.com/badmasti2/sodium-options-horizon/blob/main/docs/VERIFICATION.md) and [benchmarks](https://github.com/badmasti2/sodium-options-horizon/blob/main/docs/BENCHMARKS.md).
+This revision is tied to the listed Horizon build. Java mod JARs do not run here. Shader and texture compatibility depends on Horizon. Some original project icons are replaced with item icons. This is a functionality release with no performance claim.
 
-Independent community project. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+Read the [verification notes](https://github.com/badmasti2/sodium-options-horizon/blob/v1.1.1/docs/VERIFICATION.md), [feature list and limitations](https://github.com/badmasti2/sodium-options-horizon/tree/v1.1.1#compatibility-and-limitations) and [credits](https://github.com/badmasti2/sodium-options-horizon/blob/v1.1.1/docs/LICENCES.md).

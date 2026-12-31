@@ -1,4 +1,4 @@
-"""Package a verified, public launcher build for Windows x64. See docs/BUILD.md."""
+"""Package a verified public launcher build for Windows x64. See docs/BUILD.md."""
 
 import hashlib
 import json
@@ -19,14 +19,14 @@ scratch = Path(temp.name)
 bundle = scratch / "package"
 source = bundle / "patch-source"
 source.mkdir(parents=True)
-(stage,) = (launcher / "native/prebuilt-build").glob("rustc-ee172b7*")
+(stage,) = (launcher / "native/prebuilt-build").glob("rustc-66610a21ef0f-*")
 sdk = launcher / "native/prebuilt-package"
 rust = launcher / "rust/1.99.1-x86_64-pc-windows-gnu"
 os.environ["PATH"] = os.pathsep.join(
     [str(rust / "mingw64/bin"), str(rust / "bin"), str(ver), os.environ["PATH"]]
 )
 meta = json.loads((ver / "native-mods.json").read_text())
-if meta["horizon"] != "ee172b7b26ebc080a62d0914363e5e3c4de68c84" or [
+if meta["horizon"] != "66610a21ef0f07dd79a9c333f58d96a10c3b4186" or [
     m["id"] for m in meta["mods"]
 ] != ["sodium_options"]:
     raise ValueError("Use a clean, pinned build containing only sodium_options")
@@ -45,7 +45,7 @@ def sha(f):
 
 assert (
     sha(output / "sodium_options.hmod")
-    == "493bcfb5837f30912f02655058a3da575a9b92a595b17301f3574e7008a7c845"
+    == "ad0e2abb63c013ae533c40cf5da4824879a711191ed9992cd5ab791775d2ee00"
 )
 with zipfile.ZipFile(output / "sodium_options.hmod") as z:
     for name in z.namelist():
@@ -67,6 +67,7 @@ for f in (ver / "horizon-native-mods/sodium_options/src").rglob("*.rs"):
     ), f
 for f, name in [
     (stage / "patch-applied/horizon_patched/src/lib.rs", "patched.rs"),
+    (stage / "patch-applied/horizon_patched_client_render/src/lib.rs", "patched_client_render.rs"),
     (stage / "horizon_patch.rs", "horizon_patch.rs"),
     (src / "__horizon_entry.rs", "__horizon_entry.rs"),
     (src / "lib.rs", "lib.rs"),
@@ -141,33 +142,38 @@ features = [
     "horizon-extras",
     "system-allocator",
 ]
-externs = (
-    (stage / "horizon_patched.externs").read_text().replace(str(stage), str(scratch))
-)
-(scratch / "deps.txt").write_text(externs)
-(source / "deps.txt").write_text(
-    externs.replace(str(scratch), "$BUILD").replace(str(sdk), "$SDK")
-)
-compile(
-    "horizon_patched",
-    "rlib",
-    stage / "patch-applied/horizon_patched/src/lib.rs",
-    "--cap-lints",
-    "allow",
-    *[v for f in features for v in ("--cfg", f'feature="{f}"')],
-    f"@{scratch}/deps.txt",
-)
+def sdk_metadata(name):
+    (item,) = (sdk / "deps").glob(f"lib{name}-*.rmeta")
+    return f"{name}={item}"
+
+
+for crate in ("horizon_patched", "horizon_patched_client_render"):
+    externs = (stage / f"{crate}.externs").read_text().replace(str(stage), str(scratch))
+    deps = scratch / f"{crate}.externs"
+    deps.write_text(externs)
+    (source / deps.name).write_text(
+        externs.replace(str(scratch), "$BUILD").replace(str(sdk), "$SDK")
+    )
+    compile(
+        crate,
+        "rlib",
+        stage / f"patch-applied/{crate}/src/lib.rs",
+        "--cap-lints",
+        "allow",
+        *[v for f in features for v in ("--cfg", f'feature="{f}"')],
+        f"@{deps}",
+    )
 compile(
     "horizon_patch",
     "dylib",
     stage / "horizon_patch.rs",
-    "-C",
-    "metadata=horizon_patch",
+    "--extern", sdk_metadata("horizon_client"),
+    "--extern", f"horizon_mod_host={sdk}/deps/horizon_mod_host.dll",
+    "--extern", sdk_metadata("horizon_mod_package"),
     *api,
-    "--extern",
-    f"horizon_patched={scratch}/libhorizon_patched.rlib",
-    "--extern",
-    f"horizon_mod_host={sdk}/deps/horizon_mod_host.dll",
+    "--extern", f"mod_vocab={sdk}/deps/mod_vocab.dll",
+    "--extern", f"horizon_patched={scratch}/libhorizon_patched.rlib",
+    "--extern", f"horizon_patched_client_render={scratch}/libhorizon_patched_client_render.rlib",
 )
 for lib in meta["libraries"]:
     file = lib["file"]
@@ -188,7 +194,7 @@ runtime = {
 )
 shutil.copyfile(root / "precompiled/Prepare.ps1", bundle / "Prepare.ps1")
 shutil.copyfile(root / "precompiled/README.md", bundle / "README.md")
-archive = output / "sodium-options-horizon-1.0.0-windows-x64.zip"
+archive = output / "sodium-options-horizon-1.1.1-windows-x64.zip"
 with zipfile.ZipFile(archive, "w") as z:
     for f in sorted(bundle.rglob("*")):
         if not f.is_file():

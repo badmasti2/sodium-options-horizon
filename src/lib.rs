@@ -141,6 +141,9 @@ fn only_options(screen: &mod_api::ScreenView<'_>) -> bool {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
+        mouse_tweaks::tick(host);
+    }
     fn container_mouse_input_pre(
         &self,
         host: &mut dyn ClientHost,

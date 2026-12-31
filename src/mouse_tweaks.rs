@@ -205,7 +205,54 @@ fn entry(from: [f32; 2], to: [f32; 2], rect: [f32; 4]) -> Option<f32> {
     (begin < end).then_some(begin)
 }
 
+fn shift_held(h: &dyn ClientHost, modifiers: u32) -> bool {
+    modifiers & 1 != 0
+        || h.is_key_down("key.keyboard.left.shift")
+        || h.is_key_down("key.keyboard.right.shift")
+}
+
 impl Gesture {
+    fn sweep(
+        &mut self,
+        h: &mut dyn ClientHost,
+        m: MenuRef,
+        slot: Option<usize>,
+        shifted: bool,
+    ) -> bool {
+        if let Some((pos, seen)) = &mut self.loot {
+            let to = h.cursor();
+            let from = std::mem::replace(pos, to);
+            self.last = slot;
+            if !shifted || !matches!(m.carried(h), Some(None)) {
+                return self.replaced;
+            }
+            if from == to {
+                return self.replaced;
+            }
+            let mut hits = Vec::new();
+            if let Some(boxes) = m.slot_boxes(h) {
+                for (i, rect) in boxes.into_iter().enumerate() {
+                    if let Some(t) = rect.and_then(|r| entry(from, to, r)) {
+                        hits.push((t, i));
+                    }
+                }
+                hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
+            let player = matches!(m.slot_backing(h, 0), Some(MenuSlotBacking::CraftResult));
+            let source = side(player, m.slot_backing(h, seen[0]));
+            for i in hits.into_iter().map(|(_, i)| i).chain(slot) {
+                if !seen.contains(&i)
+                    && source.is_some()
+                    && side(player, m.slot_backing(h, i)) == source
+                {
+                    seen.push(i);
+                    self.replaced |= collect(h, m, i, true);
+                }
+            }
+            return self.replaced;
+        }
+        self.replaced
+    }
     fn input(&mut self, h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> bool {
         let m = event.menu;
         if self.menu != Some(m) {
@@ -254,13 +301,14 @@ impl Gesture {
                     (1, Some(Some(_))) if enabled("mouse_place") && slot.is_some() => Some(1),
                     _ => None,
                 };
-                self.loot =
-                    if self.button == Some(0) && event.modifiers & 1 != 0 && enabled("mouse_shift")
-                    {
-                        slot.map(|i| (h.cursor(), vec![i]))
-                    } else {
-                        None
-                    };
+                self.loot = if self.button == Some(0)
+                    && shift_held(h, event.modifiers)
+                    && enabled("mouse_shift")
+                {
+                    slot.map(|i| (h.cursor(), vec![i]))
+                } else {
+                    None
+                };
                 self.start = slot;
                 self.last = slot;
                 self.replaced = false;
@@ -270,39 +318,19 @@ impl Gesture {
                 button,
                 pressed: false,
             } if self.button == Some(button) => {
+                // A coalesced mouse move may only become visible on release.
+                if self.loot.is_some() {
+                    let shift = shift_held(h, event.modifiers);
+                    self.sweep(h, m, slot, shift);
+                }
                 self.button = None;
                 self.loot = None;
                 std::mem::take(&mut self.replaced)
             }
             ContainerMouseInput::Drag { button, .. } if self.button == Some(button) => {
-                if let Some((pos, seen)) = &mut self.loot {
-                    let to = h.cursor();
-                    let from = std::mem::replace(pos, to);
-                    self.last = slot;
-                    if event.modifiers & 1 == 0 || !matches!(m.carried(h), Some(None)) {
-                        return self.replaced;
-                    }
-                    let mut hits = Vec::new();
-                    if let Some(boxes) = m.slot_boxes(h) {
-                        for (i, rect) in boxes.into_iter().enumerate() {
-                            if let Some(t) = rect.and_then(|r| entry(from, to, r)) {
-                                hits.push((t, i));
-                            }
-                        }
-                        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    }
-                    let player = matches!(m.slot_backing(h, 0), Some(MenuSlotBacking::CraftResult));
-                    let source = side(player, m.slot_backing(h, seen[0]));
-                    for i in hits.into_iter().map(|(_, i)| i).chain(slot) {
-                        if !seen.contains(&i)
-                            && source.is_some()
-                            && side(player, m.slot_backing(h, i)) == source
-                        {
-                            seen.push(i);
-                            self.replaced |= collect(h, m, i, true);
-                        }
-                    }
-                    return self.replaced;
+                if self.loot.is_some() {
+                    let shift = shift_held(h, event.modifiers);
+                    return self.sweep(h, m, slot, shift);
                 }
                 if self.last == slot {
                     return self.replaced;
@@ -330,6 +358,28 @@ impl Gesture {
         }
     }
 }
+// Physical mouse motion can be coalesced between button events. Continue the
+// active sweep from the screen pointer, even without a drag callback.
+pub fn tick(h: &mut dyn ClientHost) {
+    GESTURE.with(|cell| {
+        let mut state = cell.take();
+        if state.loot.is_some()
+            && let Some(menu) = state.menu
+        {
+            if !h.is_key_down("key.mouse.left")
+                || !enabled("mouse_shift")
+                || h.screen_menu() != Some(menu)
+            {
+                state = Gesture::default();
+            } else if shift_held(h, 0) {
+                let slot = menu.hovered_slot(h);
+                state.sweep(h, menu, slot, true);
+            }
+        }
+        cell.set(state);
+    });
+}
+
 pub fn handle(h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> Flow {
     if !enabled("mouse_tweaks") {
         GESTURE.set(Gesture::default());

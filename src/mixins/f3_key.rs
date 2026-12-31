@@ -26,7 +26,9 @@ fn f3_key(game: &mut Game<'_>, key: KeyCode, action: KeyAction) -> std::ops::Con
             } else {
                 1
             };
-            let (key, n) = if pressed(KeyCode::ControlLeft, KeyCode::ControlRight) {
+            let (key, n) = if pressed(KeyCode::ControlLeft, KeyCode::ControlRight)
+                || (cfg!(target_os = "macos") && pressed(KeyCode::SuperLeft, KeyCode::SuperRight))
+            {
                 (
                     "simulationDistance",
                     (game.settings.simulation_distance + d).clamp(5, 32),

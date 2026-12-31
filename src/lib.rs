@@ -6,6 +6,7 @@ pub mod features;
 mod menu;
 mod metadata;
 mod mouse_tweaks;
+pub mod platform;
 pub mod soul;
 pub mod statistics;
 use menu::Menu;
@@ -565,7 +566,8 @@ impl Hooks for Mod {
         if worlds::modal(event.screen.id) {
             return Flow::Cancel;
         }
-        if statistics::on(event.screen.id) && event.modifiers & 6 == 0 {
+        let typing = platform::edit_flags(event.modifiers) & 6 == 0;
+        if statistics::on(event.screen.id) && typing {
             statistics::with(|v| v.type_char(event.c));
             return Flow::Cancel;
         }
@@ -579,7 +581,7 @@ impl Hooks for Mod {
         if state.page != "reset_keys"
             && !event.c.is_control()
             && state.query.len() < 110
-            && event.modifiers & 6 == 0
+            && typing
         {
             state.typed(event.c);
         }
@@ -590,8 +592,9 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenKeyPressedPreEvent<'_>,
     ) -> Flow {
+        let flags = platform::edit_flags(event.modifiers);
         if statistics::on(event.screen.id)
-            && statistics::with(|v| v.key(event.key, event.modifiers & 2 != 0))
+            && statistics::with(|v| v.key(event.key, flags & 2 != 0))
         {
             return Flow::Cancel;
         }
@@ -605,7 +608,7 @@ impl Hooks for Mod {
         if !intercept(&state, event.screen) {
             return Flow::Continue;
         }
-        state.key(host, event.key, event.modifiers);
+        state.key(host, event.key, flags);
         Flow::Cancel
     }
     fn screen_files_dropped(

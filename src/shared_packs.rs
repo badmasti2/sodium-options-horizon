@@ -13,12 +13,13 @@ fn folders() -> impl Iterator<Item = (&'static str, PathBuf)> {
     let root = std::env::var_os("HORIZON_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(Game::game_dir);
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
     [
         (enabled("simple_packs") && enabled("pack_shared"))
             .then(|| ("shared", root.join("datapacks"))),
-        home.filter(|_| enabled("simple_packs") && enabled("download_packs"))
-            .map(|p| ("downloads", PathBuf::from(p).join("Downloads"))),
+        (enabled("simple_packs") && enabled("download_packs"))
+            .then(sodium_options::platform::downloads)
+            .flatten()
+            .map(|dir| ("downloads", dir)),
     ]
     .into_iter()
     .flatten()

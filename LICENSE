@@ -25,14 +25,16 @@ Third-party notices
 ===================
 Sodium Options for Horizon
 The MIT licence above applies only to original code by this project's contributors.
-Third-party artwork is reproduced unchanged under its own terms below.
+Third-party code and artwork remain under their respective terms.
 The names and project links in the menus identify compatibility and inspiration.
 The upstream authors do not sponsor or maintain this project.
 
 Horizon and its SDK are separate build and runtime dependencies.
-https://github.com/horizon-rust/horizon/tree/ee172b7b26ebc080a62d0914363e5e3c4de68c84
+https://github.com/horizon-rust/horizon/tree/66610a21ef0f07dd79a9c333f58d96a10c3b4186
 Copyright (c) 2026 Ludovic Marie and the Horizon contributors
-Horizon is licensed under LGPL-3.0-or-later. No Horizon binaries are included.
+Horizon is licensed under LGPL-3.0-or-later. The Horizon client and native runtime are not bundled.
+The optional Windows package contains generated integration code and its
+compiled patch, with the Horizon notices and licence in patch-source/.
 
 Mod Menu 22.0.0-rc.3
 https://github.com/TerraformersMC/ModMenu
@@ -95,4 +97,218 @@ https://gitlab.com/distant-horizons-team/distant-horizons
 Source files assets/distanthorizons/icon.png and assets/distanthorizons/textures/gui/button.png
 The Distant Horizons logo assets remain under CC BY-SA 4.0.
 
-No Java mod executables, shader packs, resource packs or game files are included.
+No Java mod executables, shader packs or game binaries are included.
+
+
+AppleSkin (Horizon) 0.2.1 — src/appleskin/
+https://github.com/Jorungandr/horizon-rust-mods/tree/main/native/appleskin
+Adapted for the shared settings screen and the player health HUD layer.
+
+MIT License
+
+Copyright (c) 2026 Jorungandr
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+# Notices
+
+AppleSkin (Horizon) is an independent native mod for Horizon, written for this project (MIT, see `LICENSE`).
+
+- Author: Jorungandr
+- Original mod & artwork: **AppleSkin** by squeek502 and contributors,
+  <https://github.com/squeek502/AppleSkin>, released under **The Unlicense** (public domain).
+  - The hunger and saturation layout, highlight, and tooltip logic are written in Rust for Horizon's mod API.
+  - The four 9×9 saturation overlay sprites embedded in `src/appleskin/logic.rs` (`SATURATION`) are transcribed from AppleSkin's HUD sprite artwork (`assets/appleskin/textures/icons.png`) under The Unlicense (full upstream licence text reproduced below).
+- The earlier `.hnmod` Horizon port by soufied (`AppleSkin-Horizon`) was read for hook usage only;
+  no source from it is included, and its own MIT terms are unaffected.
+
+Not affiliated with or endorsed by Mojang, Microsoft, squeek502, or the Horizon team.
+Minecraft assets are not included: players bring their own copy of the game.
+
+---
+
+## Upstream AppleSkin Licence (`squeek502/AppleSkin`, The Unlicense)
+
+```text
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any
+means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the
+software to the public domain. We make this dedication for the benefit
+of the public at large and to the detriment of our heirs and
+successors. We intend this dedication to be an overt act of
+relinquishment in perpetuity of all present and future rights to this
+software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <http://unlicense.org>
+```
+
+
+Eating Animation Fork 6.0.2 — resources and icon
+MIT License
+
+Copyright (c) 2026 Fring
+Copyright (c) 2024 theone_ss
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Visuality 0.8.0 — resources and icon
+MIT License
+
+Copyright (c) 2021 Alexey Belyaev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Confirm Reset Keys by Microcontrollers
+https://codeberg.org/MicrocontrollersDev/ConfirmResetKeys
+https://modrinth.com/mod/confirmresetkeys
+The confirmation screen is independently implemented in Rust for Horizon.
+The project is credited for its English labels. The optional project
+icon is not part of the public build. Upstream licence: LGPL-3.0-only.
+https://www.gnu.org/licenses/lgpl-3.0.html
+
+Bundled MIT artwork
+Eating Animation Fork 6.0.2, icon, item textures and models
+https://github.com/Fring-BS/Eating-Animation-Fork
+Visuality 0.8.0, icon and particle textures
+https://github.com/PinkGoosik/visuality
+See the respective MIT notices above. The item definitions and models
+were adapted to the sodium_options namespace for Horizon.
+
+Smooth Scrolling Refurbished 1.11.1, icon
+https://github.com/JustAlittleWolf/SmoothScrollingRefurbished
+
+MIT License
+
+Copyright (c) 2023 JustAlittleWolf
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+ChatAnimation 1.3.7, icon
+https://github.com/Ezzenix/ChatAnimation
+
+MIT License
+
+Copyright (c) Ezzenix
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Shulker Box Tooltip 5.4.4, icon and preview sprite
+https://github.com/MisterPeModder/ShulkerBoxTooltip
+
+MIT License
+
+Copyright (c) 2019 Yanis Guaye
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

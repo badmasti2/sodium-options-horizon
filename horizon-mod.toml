@@ -1,7 +1,7 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.0.0"
-description = "Sodium-style video settings, mod list and live controls for Horizon's native renderer."
+version = "1.1.1"
+description = "Sodium-style menus, smooth UI and hotbar motion, chat and inventory tools, visuals, AppleSkin and a Reset Keys confirmation."
 authors = []
 api = "0.2"
 side = "client"
@@ -9,7 +9,7 @@ capabilities = ["registries"]
 
 [native]
 game = "26.4.1"
-horizon = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+horizon = "66610a21ef0f07dd79a9c333f58d96a10c3b4186"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
@@ -21,17 +21,20 @@ bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
 
 [[native.mixin]]
 id = "menu_overlay"
-target = "horizon_client::game::hud::Game<'_>::hud_into"
-kind = "MODIFY_ARG"
+target = "horizon_client::game::Game<'_>::render_frame"
+kind = "AFTER_CALL"
 helper = "src/mixins/overlay.rs"
-selector = "self.frame_graph.draw"
+selector = "self.render_with"
 ordinal = 0
 require = 1
-argument = 0
-bindings = [
- { name = "game", ty = "&Game<'_>", value = "&*self" },
- { name = "overlay", ty = "horizon_client::graphics::Overlay", value = "$value" },
-]
+result = "Result<bool>"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.module]]
+id = "graph_overlay"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_overlay"
+source = "src/overlay_state.rs"
 
 [[native.module]]
 id = "layer_image"
@@ -82,3 +85,274 @@ kind = "HEAD"
 cancellable = true
 helper = "src/mixins/animatica.rs"
 bindings = [{ name = "root", ty = "&ResourceRoot", value = "&root" }, { name = "sprites", ty = "&[RuntimeSprite]", value = "sprites" }]
+
+[[native.module]]
+id = "ui_motion"
+file = "crates/horizon-client/src/game.rs"
+name = "ui_motion"
+source = "src/motion.rs"
+
+[[native.mixin]]
+id = "ease_start"
+target = "horizon_client::game::native_hooks::Game<'_>::screen_render_begin"
+kind = "HEAD"
+helper = "src/mixins/ease_start.rs"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "draw", ty = "&mut HudBatch", value = "&mut *draw" },
+ { name = "screen", ty = "&ScreenView<'_>", value = "screen" },
+]
+
+[[native.mixin]]
+id = "ease_finish"
+target = "horizon_client::game::native_hooks::Game<'_>::screen_render_end"
+kind = "AFTER_CALL"
+helper = "src/mixins/ease_finish.rs"
+selector = "self.native_screen_render_post"
+ordinal = 0
+require = 1
+result = "()"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "draw", ty = "&mut HudBatch", value = "&mut *draw" },
+]
+
+[[native.mixin]]
+id = "message_start"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "BEFORE_CALL"
+helper = "src/mixins/message_start.rs"
+selector = "self.ui.chat.draw_at"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "message_finish"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "AFTER_CALL"
+helper = "src/mixins/message_finish.rs"
+selector = "self.ui.chat.draw_at"
+ordinal = 0
+require = 1
+result = "()"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "chat_input_start"
+target = "horizon_client::game::chat::Game<'_>::draw_chat_screen"
+kind = "BEFORE_CALL"
+helper = "src/mixins/chat_input_start.rs"
+selector = "horizon_client::screen_draw::paint"
+ordinal = 0
+require = 2
+bindings = [
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "chat_input_finish"
+target = "horizon_client::game::chat::Game<'_>::draw_chat_screen"
+kind = "AFTER_CALL"
+helper = "src/mixins/chat_input_finish.rs"
+selector = "horizon_client::screen_draw::paint"
+ordinal = 0
+require = 2
+result = "Option<usize>"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "name_icons"
+target = "horizon_client_render::chat::Chat::add_lines"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/name_icons.rs"
+selector = "self.message_text(message)"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "value", ty = "Text", value = "$value" },
+]
+
+[[native.module]]
+id = "slot_transfers"
+file = "crates/horizon-client/src/game.rs"
+name = "slot_transfers"
+source = "src/transfers.rs"
+
+[[native.module]]
+id = "box_previews"
+file = "crates/horizon-client/src/game.rs"
+name = "box_previews"
+source = "src/containers.rs"
+
+[[native.mixin]]
+id = "swap_icon"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_item_icon"
+kind = "HEAD"
+helper = "src/mixins/swap_icon.rs"
+bindings = [
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "stack", ty = "&ItemStack", value = "stack" },
+ { name = "slot", ty = "i32", value = "slot" },
+ { name = "carried", ty = "bool", value = "carried" },
+ { name = "x", ty = "f32", value = "x" },
+ { name = "y", ty = "f32", value = "y" },
+]
+
+[[native.mixin]]
+id = "swap_count"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_item_decorations"
+kind = "AFTER_CALL"
+helper = "src/mixins/swap_count.rs"
+selector = "self.native_item_decorations"
+ordinal = 0
+require = 1
+result = "()"
+bindings = [
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "x", ty = "f32", value = "x" },
+ { name = "y", ty = "f32", value = "y" },
+]
+
+[[native.mixin]]
+id = "box_tooltip"
+target = "horizon_client::game::stations::tooltip::Game<'_>::draw_item_tooltip"
+kind = "HEAD"
+helper = "src/mixins/box_tooltip.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "stack", ty = "&ItemStack", value = "stack" },
+ { name = "x", ty = "f32", value = "x" },
+ { name = "y", ty = "f32", value = "y" },
+]
+
+[[native.module]]
+id = "sodium_particles"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_particles"
+source = "src/visuality.rs"
+
+[[native.mixin]]
+id = "particle_picks"
+target = "horizon_client::game::render_tick::Game<'_>::tick_particle_spawns"
+kind = "BEFORE_CALL"
+helper = "src/mixins/particle_picks.rs"
+selector = "animate_tick"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "picks", ty = "&mut Option<Vec<horizon_client::animate_tick::AnimatePick>>", value = "$local_mut:animate_picks:0" },
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "visual_effects"
+target = "horizon_client::game::native_hooks::block_animate_tick::Game<'_>::fire_block_animate_picks"
+kind = "HEAD"
+helper = "src/mixins/visual_effects.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+ { name = "picks", ty = "&[horizon_client::animate_tick::AnimatePick]", value = "&picks" },
+]
+
+[[native.mixin]]
+id = "list_wheel"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_scrolled_pre"
+kind = "AFTER_CALL"
+helper = "src/mixins/list_wheel.rs"
+selector = "self.fire_screen_mouse_scrolled_pre"
+ordinal = 0
+require = 1
+result = "()"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "scroll", ty = "[f64; 2]", value = "scroll" },
+ { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "hotbar_outline"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_gui_layer_post"
+kind = "HEAD"
+helper = "src/mixins/hotbar_outline.rs"
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "layer", ty = "&str", value = "layer" },
+ { name = "draw", ty = "&mut HudBatch", value = "&mut *draw" },
+]
+
+[[native.mixin]]
+id = "grass_change"
+target = "horizon_client::game::render_settings::Game<'_>::apply_settings"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/grass_change.rs"
+selector = "s.better_grass_mode()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "mode", ty = "horizon_optifine::better_grass::Mode", value = "$value" },
+]
+
+[[native.mixin]]
+id = "grass_apply"
+target = "horizon_client::game::render_settings::Game<'_>::apply_settings"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/grass_apply.rs"
+selector = "self.settings.better_grass_mode()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "mode", ty = "horizon_optifine::better_grass::Mode", value = "$value" },
+]
+
+[[native.module]]
+id = "sodium_key_guard"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_key_guard"
+source = "src/key_guard.rs"
+
+[[native.mixin]]
+id = "reset_mouse"
+target = "horizon_client::game::options::Game<'_>::options_mouse"
+kind = "HEAD"
+helper = "src/mixins/reset_mouse.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "pressed", ty = "bool", value = "pressed" },
+ { name = "right", ty = "bool", value = "right" },
+]
+
+[[native.mixin]]
+id = "reset_key"
+target = "horizon_client::game::options::Game<'_>::options_key"
+kind = "HEAD"
+helper = "src/mixins/reset_key.rs"
+cancellable = true
+bindings = [
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "key", ty = "KeyCode", value = "key" },
+]
+
+[[native.mixin]]
+id = "pause_row"
+target = "horizon_client::game::screens::Game<'_>::pause_layout_for"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/pause_row.rs"
+selector = "pause_icons(w, h, inputs.links, inputs.additions, &inputs.rows,)"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "icons", ty = "[(f32, f32, &'static str); 4]", value = "$value" },
+]

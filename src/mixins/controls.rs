@@ -2,6 +2,14 @@
 // applied through the same validation, save and refresh path as its own menu.
 fn head(game: &mut Game<'_>) {
     use horizon_client::options_ui::{Event, Page};
+    crate::game::ui_motion::move_list(game);
+    // The initial stream inherits Auto before the first options event.
+    // Change only the runtime choice. Never replace the saved user setting.
+    if game.streaming.better_grass_mode == horizon_optifine::better_grass::Mode::Auto
+        && game.settings.better_grass == horizon_optifine::better_grass::Mode::Auto
+    {
+        game.streaming.better_grass_mode = horizon_optifine::better_grass::Mode::Fancy;
+    }
     if game.screen != Screen::Options
         && game.title.is_some()
         && let Some(id) = sodium_options::take_title_click()
@@ -33,11 +41,13 @@ fn head(game: &mut Game<'_>) {
             }
         }
     }
-    if sodium_options::take_mods_button() {
-        game.open_options_at(game.title.is_some(), Page::Mods);
+    if sodium_options::take_mods_button() && game.screen == Screen::Paused && game.pause_menu {
+        game.audio.play_button_click();
+        game.open_options_at(false, Page::Mods);
     }
     if game.screen != Screen::Options {
         sodium_options::left_options();
+        crate::game::sodium_overlay::hide(game);
         return;
     }
     let page = game.ui.options.page();
@@ -46,6 +56,7 @@ fn head(game: &mut Game<'_>) {
         Page::Mods => "mods",
         Page::Main if !game.options.split_guest => "main",
         Page::ShaderPacks => "iris",
+        Page::KeyBinds => "key_binds",
         _ => "other",
     };
     let request = sodium_options::request(name);
@@ -63,6 +74,16 @@ fn head(game: &mut Game<'_>) {
             } else {
                 let on = value == "true";
                 match key {
+                    "x.betterGrass" => {
+                        use horizon_optifine::better_grass::Mode;
+                        next.better_grass = match value.as_str() {
+                            "fancy" => Mode::Fancy,
+                            "fast" => Mode::Fast,
+                            "off" => Mode::Off,
+                            _ => Mode::Auto,
+                        };
+                        next.extras.better_grass = next.better_grass;
+                    }
                     "x.threeDSkinLayers" => next.extras.three_d_skin_layers = on,
                     "x.hideBlockParticles" => next.extras.hide_block_particles = on,
                     "x.lodZoomDetail" => next.extras.lod_zoom_detail = on,
@@ -98,8 +119,17 @@ fn head(game: &mut Game<'_>) {
     }
     if request.refresh {
         if name == "iris" {
-            game.settings.shader_packs =
-                horizon_client::shader_pack_list::scan(&Game::shader_packs_dir());
+            let dir = Game::shader_packs_dir();
+            for path in &request.shader_drops {
+                sodium_options::import_shader(&dir, path, |native| {
+                    if native {
+                        horizon_shader_api::Pack::read_manifest(path).is_ok()
+                    } else {
+                        horizon_shaders::Pack::open(path).is_ok()
+                    }
+                });
+            }
+            game.settings.shader_packs = horizon_client::shader_pack_list::scan(&dir);
             sodium_options::shader_list(
                 game.settings
                     .shader_packs
@@ -118,6 +148,7 @@ fn head(game: &mut Game<'_>) {
                     .collect(),
                 &game.settings.horizon.shader_pack,
                 &game.settings.extras.last_shader_pack,
+                game.title.is_none(),
             );
         }
         let mut mods = Vec::new();
@@ -152,6 +183,17 @@ fn head(game: &mut Game<'_>) {
         }
     } else {
         match request.go {
+            Some("reset_all")
+                if page == Page::KeyBinds && game.ui.options.selected_key.is_none() =>
+            {
+                // Same actions as Horizon's Reset Keys, including registered mod mappings.
+                game.settings.reset_bindings();
+                game.settings.mods.keys.clear();
+                game.ui.options.layout_changed();
+                if let Err(err) = game.handle_option_events(vec![Event::Changed]) {
+                    eprintln!("Saving key bindings failed: {err}");
+                }
+            }
             Some("back") => {
                 let events = game.ui.options.back(&mut game.settings);
                 if let Err(error) = game.handle_option_events(events) {
@@ -188,4 +230,5 @@ fn head(game: &mut Game<'_>) {
             _ => {}
         }
     }
+    crate::game::sodium_overlay::hide(game);
 }

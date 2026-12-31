@@ -45,7 +45,7 @@ enum Action {
     Track(usize),
     Select(usize),
     Configure(usize),
-    Reload,
+    Preview,
     Filter,
     Folder,
     Link(&'static str),
@@ -68,6 +68,7 @@ struct Target {
 }
 #[derive(Clone, Copy, Default)]
 struct Scroll {
+    motion: crate::features::ScrollMotion,
     view: Rect,
     total: f32,
     pos: f64,
@@ -80,22 +81,27 @@ impl Scroll {
         self.pos.trunc() as f32
     }
     fn set(&mut self, v: f64) {
+        self.motion = Default::default();
         self.pos = v.clamp(0., self.limit() as f64)
     }
     fn layout(&mut self, view: Rect, total: f32) {
         self.view = view;
         self.total = total;
-        self.set(self.pos)
+        self.pos = self.motion.step(self.pos, self.limit() as f64)
     }
     fn track(self) -> Rect {
         Rect(self.view.right() - 11., self.view.1, 10., self.view.3)
     }
     fn thumb(self) -> Rect {
         let t = self.track();
-        let len = (t.3 * t.3 / self.total.max(1.)).floor().max(5.);
+        let over = (self.pos - self.pos.clamp(0., self.limit() as f64)).abs() as f32;
+        let len =
+            ((t.3 * t.3 / self.total.max(1.)).floor() * (1. - (over / 100.).min(0.85))).max(5.);
         Rect(
             t.0 + 2.,
-            t.1 + 2. + (self.offset() * (t.3 - len) / self.limit().max(1.)).floor(),
+            t.1 + 2.
+                + (self.offset().clamp(0., self.limit()) * (t.3 - len) / self.limit().max(1.))
+                    .floor(),
             6.,
             len - 4.,
         )
@@ -120,8 +126,10 @@ pub(super) struct Menu {
     pub(super) installed: Vec<Installed>,
     fallback_icons: Vec<Option<mod_api::ItemKey>>,
     pub(super) title_row: Option<(f32, bool)>,
+    pub(super) pause_button: Option<[f32; 4]>,
     title_hits: Vec<(Rect, &'static str)>,
     pub(super) title_click: Option<&'static str>,
+    reset_focus: Option<bool>,
     pub(super) shaders: Shaders,
     mod_filter: u8,
     advanced: bool,
@@ -131,8 +139,8 @@ pub(super) struct Menu {
     hits: Vec<Target>,
     scroll: [Scroll; 2],
     drag: Option<Drag>,
-    group: usize,
-    tab: usize,
+    pub(super) group: usize,
+    pub(super) tab: usize,
     collapsed: u32,
     from_mods: bool,
     jump: Option<usize>,
@@ -154,6 +162,7 @@ impl Menu {
     }
     pub(super) fn on_page(&mut self, page: &'static str) {
         self.page = page;
+        self.reset_focus = None;
         self.query.clear();
         self.focus = false;
         self.search_match = 0;
@@ -174,6 +183,9 @@ impl Menu {
         }
         if page == "mods" {
             self.picked = usize::MAX;
+        }
+        if page == "iris" {
+            self.shaders = Shaders::default();
         }
         self.pending.refresh = matches!(page, "mods" | "video" | "main" | "iris");
         self.read_preferences = true;
@@ -300,6 +312,7 @@ impl Menu {
         for (key, value) in std::mem::take(&mut self.edits) {
             if let Some(name) = key.strip_prefix("m.") {
                 host.set_setting(ID, name, &value);
+                crate::features::update(name, value == "true");
                 self.values.insert(key.to_string(), value);
             } else {
                 self.pending.edits.push((key, value));
@@ -318,7 +331,7 @@ impl Menu {
         self.group = group;
         self.tab = tab;
         self.collapsed &= !(1 << group);
-        self.scroll[1].pos = 0.;
+        self.scroll[1].set(0.);
         self.hovered = None;
     }
     fn configure(&mut self, n: usize) {
@@ -333,6 +346,11 @@ impl Menu {
         }
     }
     pub(super) fn press(&mut self, host: &dyn ClientHost, p: Point, right: bool) {
+        if (self.page == "reset_keys" && (right || self.pending.go.is_some()))
+            || (self.page == "iris" && right)
+        {
+            return;
+        }
         self.focus = false;
         let Some(Target { rect, action }) = self.target(p) else {
             return;
@@ -353,12 +371,12 @@ impl Menu {
                     self.error = "Browser links unavailable".into();
                 }
             }
-            Action::Reload => self.pending.refresh = true,
+            Action::Preview => self.shaders.hidden = !self.shaders.hidden,
             Action::Folder => self.pending.go = Some("mod_folder"),
             Action::Filter if right => self.bypass = true,
             Action::Filter => {
                 self.mod_filter = (self.mod_filter + 1) % 3;
-                self.scroll[0].pos = 0.;
+                self.scroll[0].set(0.);
             }
             Action::Go(id) => self.pending.go = Some(id),
             Action::Fov => {
@@ -370,7 +388,7 @@ impl Menu {
             Action::Lod(i, reset) => self.lod_change(i, reset, right),
             Action::Advanced => {
                 self.advanced = true;
-                self.scroll[1].pos = 0.;
+                self.scroll[1].set(0.);
             }
             Action::LodDone(save) => self.leave_lod(host, save),
             Action::Pack(i) => {
@@ -440,7 +458,7 @@ impl Menu {
             Action::Done => self.pending.go = Some("back"),
             Action::Select(n) => {
                 self.picked = n;
-                self.scroll[1].pos = 0.;
+                self.scroll[1].set(0.);
             }
             Action::Configure(n) => self.configure(n),
             Action::Back => {
@@ -493,7 +511,7 @@ impl Menu {
         self.drag = None;
     }
     pub(super) fn wheel(&mut self, p: Point, delta: f64, shift: bool) {
-        if !delta.is_finite() {
+        if !delta.is_finite() || (self.page == "iris" && self.shaders.hidden) {
             return;
         }
         if shift
@@ -512,14 +530,21 @@ impl Menu {
         }
         let speed = if self.page == "mods" {
             17.
+        } else if self.page == "iris" {
+            10.
         } else if self.group >= RAIL {
             12.
         } else {
             6.
         };
+        let smooth = self.on("m.scroll") && !self.on("m.reduced");
         for scroll in &mut self.scroll {
             if scroll.view.contains(p) {
-                scroll.set(scroll.pos - delta * speed);
+                if smooth && scroll.limit() > 0. && delta.abs() * speed >= 0.8 {
+                    scroll.motion.wheel(-delta * speed);
+                } else {
+                    scroll.set(scroll.pos - delta * speed);
+                }
                 self.hovered = None;
                 break;
             }
@@ -552,8 +577,8 @@ impl Menu {
     pub(super) fn filter(&mut self) {
         self.focus = true;
         self.search_match = 0;
-        self.scroll[0].pos = 0.;
-        self.scroll[1].pos = 0.;
+        self.scroll[0].set(0.);
+        self.scroll[1].set(0.);
         if self.page == "video" {
             let (g, t) = self.results().first().copied().unwrap_or((0, 0));
             self.choose(g, t);
@@ -561,6 +586,10 @@ impl Menu {
     }
     pub(super) fn key(&mut self, host: &dyn ClientHost, key: &str, flags: u32) {
         let key = key.strip_prefix("key.keyboard.").unwrap_or(key);
+        if self.page == "reset_keys" {
+            self.reset_key(key);
+            return;
+        }
         if key == "tab" && self.page == "main" {
             self.bypass = true;
             return;
@@ -588,8 +617,8 @@ impl Menu {
             }
             return;
         }
-        if self.page == "iris" && matches!(key, "enter" | "keypad.enter") {
-            self.choose_shader(Some("back"));
+        if self.page == "iris" {
+            self.iris_key(key);
             return;
         }
         match key {
@@ -696,6 +725,7 @@ impl Menu {
                 // Resolve artwork from the player's own game when no project icon is bundled.
                 let name = match group.sprite {
                     "sodium" => "minecraft:sea_lantern",
+                    "appleskin_hzn" => "minecraft:apple",
                     "animatica" => "minecraft:clock",
                     "betterblockentities" => "minecraft:chest",
                     "continuity" => "minecraft:glass",
@@ -704,6 +734,17 @@ impl Menu {
                     "sodium-extra" => "minecraft:blaze_powder",
                     "skinlayers3d" => "minecraft:player_head",
                     "fusion" => "minecraft:prismarine_crystals",
+                    "smoothscrollingrefurbished" => "minecraft:feather",
+                    "smoothswapping" => "minecraft:hopper",
+                    "chatanimation" => "minecraft:paper",
+                    "easegui" => "minecraft:ender_eye",
+                    "lambdabettergrass" => "minecraft:grass_block",
+                    "chat_heads" => "minecraft:player_head",
+                    "eatinganimationid" => "minecraft:apple",
+                    "rrls" => "minecraft:clock",
+                    "shulkerboxtooltip" => "minecraft:purple_shulker_box",
+                    "visuality" => "minecraft:glowstone_dust",
+                    "confirmresetkeys" => "minecraft:tripwire_hook",
                     _ => return None,
                 };
                 host.item_key(&mod_api::Identifier::parse(name).ok()?)
@@ -833,8 +874,16 @@ impl Menu {
         self.start.get_or_insert_with(Instant::now);
         self.hits.clear();
         let [w, h] = d.size();
+        if self.page == "iris" && self.shaders.hidden {
+            self.preview_button(d, p, w, h);
+            return;
+        }
         d.blur_behind();
         fill(d, Rect(0., 0., w, h), 0x88000000);
+        if self.page == "reset_keys" {
+            self.confirm_reset(d, p, w, h);
+            return;
+        }
         if self.page == "main" {
             self.options(d, p, w, h);
             return;
@@ -1213,6 +1262,23 @@ include!("lod.rs");
 include!("iris.rs");
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reset_requires_a_deliberate_choice() {
+        let mut menu = super::Menu::default();
+        menu.on_page("reset_keys");
+        menu.reset_key("enter");
+        assert!(menu.pending.go.is_none());
+        menu.reset_key("tab");
+        menu.reset_key("space");
+        assert_eq!(menu.pending.go.take(), Some("cancel_reset"));
+        menu.reset_key("left");
+        menu.reset_key("escape");
+        menu.reset_key("enter");
+        assert_eq!(menu.pending.go.take(), Some("cancel_reset"));
+        menu.reset_key("left");
+        menu.reset_key("enter");
+        assert_eq!(menu.pending.go, Some("reset_all"));
+    }
     use super::*;
     #[test]
     fn edits_reuse_live_values_and_lod_recovers_its_previous_radius() {

@@ -1,0 +1,6 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "sodium_options:item/pumpkin_pie_eating_0"
+  }
+}

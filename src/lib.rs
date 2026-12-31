@@ -1,5 +1,7 @@
 //! Sodium-style settings on the released Horizon client.
+mod appleskin;
 mod catalog;
+pub mod features;
 mod menu;
 mod metadata;
 use menu::Menu;
@@ -19,6 +21,9 @@ const PREFS: &[(&str, bool)] = &[
     ("reduced", false),
     ("compact", false),
     ("coffee", true),
+    ("appleskin", true),
+    ("show_saturation", true),
+    ("show_tooltip", true),
 ];
 #[derive(Default)]
 struct Mod;
@@ -38,6 +43,7 @@ pub struct Request {
     pub edits: Vec<(&'static str, String)>,
     pub open_config: Option<String>,
     pub shader: Option<String>,
+    pub shader_drops: Vec<std::path::PathBuf>,
 }
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static OPEN_MODS: AtomicBool = AtomicBool::new(false);
@@ -49,6 +55,13 @@ fn ui() -> MutexGuard<'static, Menu> {
 pub fn take_mods_button() -> bool {
     OPEN_MODS.load(Ordering::Relaxed) && OPEN_MODS.swap(false, Ordering::Relaxed)
 }
+pub fn set_pause_button(rect: Option<[f32; 4]>) {
+    ui().pause_button = rect;
+}
+pub fn menu_route() -> (usize, usize) {
+    let s = ui();
+    (s.group, s.tab)
+}
 pub fn left_options() {
     if ACTIVE.load(Ordering::Relaxed) {
         ACTIVE.store(false, Ordering::Relaxed);
@@ -59,18 +72,29 @@ pub fn left_options() {
 pub fn request(page: &'static str) -> Request {
     ACTIVE.store(true, Ordering::Relaxed);
     let mut state = ui();
-    if state.page != page {
+    let confirming = page == "key_binds" && state.page == "reset_keys";
+    if state.page != page && (!confirming || state.pending.go.is_some()) {
         state.on_page(page);
     }
     std::mem::take(&mut state.pending)
+}
+pub fn ask_reset_keys() {
+    let mut state = ui();
+    if state.page != "reset_keys" {
+        state.on_page("reset_keys");
+        state.pending.click = true;
+    }
 }
 pub fn receive(options: &str, graphics: &str, extras: &str, mods: Vec<Installed>) {
     let mut state = ui();
     state.receive(options, graphics, extras, mods);
 }
-pub fn shader_list(packs: Vec<(String, String, bool)>, current: &str, last: &str) {
-    ui().shaders.load(packs, current, last);
+pub fn shader_list(packs: Vec<(String, String, bool)>, current: &str, last: &str, in_world: bool) {
+    let mut state = ui();
+    state.shaders.load(packs, current, last);
+    state.shaders.in_world = in_world;
 }
+pub use menu::import_shader;
 pub fn take_title_click() -> Option<&'static str> {
     ui().title_click.take()
 }
@@ -82,7 +106,10 @@ pub fn rejected(key: &str) {
 fn intercept(state: &Menu, screen: &mod_api::ScreenView<'_>) -> bool {
     screen.id == "options"
         && !state.bypass
-        && matches!(state.page, "video" | "mods" | "main" | "iris")
+        && matches!(
+            state.page,
+            "video" | "mods" | "main" | "iris" | "reset_keys"
+        )
 }
 fn only_options(screen: &mod_api::ScreenView<'_>) -> bool {
     screen.id == "options" && ACTIVE.load(Ordering::Relaxed)
@@ -90,12 +117,69 @@ fn only_options(screen: &mod_api::ScreenView<'_>) -> bool {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn item_model_property(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ItemModelPropertyEvent<'_>,
+    ) {
+        if event.property == "sodium_options:eating" {
+            event.value = host.setting_bool("eating").unwrap_or(true);
+        }
+    }
+    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPostEvent<'_>) {
+        if event.layer == "minecraft:player_health" {
+            appleskin::gui_layer_post(host, event);
+        }
+    }
+    fn item_tooltip(&self, host: &dyn ClientHost, event: &mut mod_api::ItemTooltipEvent<'_>) {
+        appleskin::item_tooltip(host, event);
+    }
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
-        for &(name, on) in PREFS {
+        for (name, on) in PREFS
+            .iter()
+            .copied()
+            .chain(features::KEYS.iter().map(|&k| (k, true)))
+        {
             let key = format!("sodium_options.{}", name);
             if let Err(e) = registrar.register_setting(SettingSpec::toggle(name, key, on)) {
                 eprintln!("Sodium Options preference {name}: {e:?}");
             }
+        }
+    }
+    fn reload_overlay(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::ReloadOverlayEvent<'_>,
+    ) -> Flow {
+        if !host.setting_bool("background_reload").unwrap_or(true) {
+            return Flow::Continue;
+        }
+        if host.setting_bool("progress").unwrap_or(true) {
+            let [w, h] = event.draw.size();
+            let width = (w - 12.).clamp(1., 100.);
+            event
+                .draw
+                .fill([w - width - 6., h - 8., width, 2.], 0x88000000);
+            event.draw.fill(
+                [
+                    w - width - 6.,
+                    h - 8.,
+                    width * event.progress.clamp(0., 1.),
+                    2.,
+                ],
+                0xffffffff,
+            );
+        }
+        Flow::Cancel
+    }
+    fn menu_background(&self, _: &dyn ClientHost, event: &mut mod_api::MenuBackgroundEvent<'_>) {
+        if event.radius.is_some()
+            && ACTIVE.load(Ordering::Relaxed)
+            && let Ok(state) = UI.try_lock()
+            && state.page == "iris"
+            && state.shaders.hidden
+        {
+            *event.radius = None;
         }
     }
     fn screen_render_pre(
@@ -119,6 +203,11 @@ impl Hooks for Mod {
                     host.setting_bool(k).unwrap_or(default).to_string(),
                 );
             }
+            for &k in features::KEYS {
+                let value = host.setting_bool(k).unwrap_or(true);
+                features::update(k, value);
+                state.values.insert(format!("m.{k}"), value.to_string());
+            }
             if state.page == "mods" {
                 for id in host.loaded_mod_ids() {
                     if !state.installed.iter().any(|m| m.id == id) {
@@ -141,9 +230,13 @@ impl Hooks for Mod {
     }
     fn screen_init_post_v2(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenInitPostV2Event<'_>,
     ) {
+        features::update("reduced", host.setting_bool("reduced").unwrap_or(false));
+        for &key in features::KEYS {
+            features::update(key, host.setting_bool(key).unwrap_or(true));
+        }
         if event.screen.id == "title" {
             let mut state = ui();
             state.title_row = None;
@@ -181,6 +274,8 @@ impl Hooks for Mod {
     ) {
         if event.screen.id == "title" {
             ui().title_buttons(event.draw, event.screen.mouse);
+        } else if event.screen.id == "paused" {
+            ui().pause_icon(event.draw, event.screen.mouse);
         }
     }
     fn screen_mouse_button_pressed_pre(
@@ -265,7 +360,11 @@ impl Hooks for Mod {
         if !intercept(&state, event.screen) {
             return Flow::Continue;
         }
-        if !event.c.is_control() && state.query.len() < 110 && event.modifiers & 6 == 0 {
+        if state.page != "reset_keys"
+            && !event.c.is_control()
+            && state.query.len() < 110
+            && event.modifiers & 6 == 0
+        {
             state.typed(event.c);
         }
         Flow::Cancel
@@ -285,16 +384,28 @@ impl Hooks for Mod {
         state.key(host, event.key, event.modifiers);
         Flow::Cancel
     }
-    fn screen_widgets(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenWidgetsEvent<'_>) {
-        if event.screen.id == "paused" {
-            let [_, _, w, h] = event.screen.rect;
-            if w >= 274. && h >= 140. {
-                event.widgets.push(mod_api::ScreenWidget::button(
-                    "sodium_options_mods",
-                    mod_api::Text::literal("Mods"),
-                    [6., 6., 50., 20.],
-                ));
+    fn screen_files_dropped(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut mod_api::ScreenFilesDroppedEvent<'_>,
+    ) {
+        if only_options(event.screen) {
+            let mut state = ui();
+            if state.page == "iris" && !state.bypass {
+                state.pending.shader_drops.extend_from_slice(event.paths);
+                state.pending.refresh = true;
             }
+        }
+    }
+    fn screen_widgets(&self, _: &dyn ClientHost, event: &mut mod_api::ScreenWidgetsEvent<'_>) {
+        if event.screen.id == "paused"
+            && let Some(rect) = ui().pause_button
+        {
+            event.widgets.push(mod_api::ScreenWidget::button(
+                "sodium_options_mods",
+                mod_api::Text::literal(""),
+                rect,
+            ));
         }
     }
     fn screen_widget_click(

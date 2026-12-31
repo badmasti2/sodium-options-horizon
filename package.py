@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parent
 
 # Optional, exact inputs for a personal build. Never run or extract a JAR.
 ICONS = {
+    "confirmresetkeys.png": [
+        "confirmresetkeys-1.0.2+26.4-fabric.jar",
+        "assets/confirmresetkeys/icon.png",
+        "d541fd10f384b85d0bf02ba8211c8c610e4e417b7a26efbd89c8e1d7413370a1"
+    ],
     "animatica.png": [
         "animatica-0.8.0-beta.1-26.4-fabric.jar",
         "assets/animatica/icon.png",
@@ -35,6 +40,11 @@ ICONS = {
         "assets/iris/textures/gui/config-icon-mono.png",
         "aa9b08dc5742787f04d946a56b01cf6195568b2cb7695fa411e383d0bd41a349"
     ],
+    "iris-widgets.png": [
+        "iris-fabric-1.12.5-mc26.4.1.jar",
+        "assets/iris/textures/gui/widgets.png",
+        "a987490f86c28ba56828049e1654946e05943cdf143ad90f3ab558fca406ef84"
+    ],
     "moreculling.png": [
         "moreculling-fabric-26.4-1.10.0-beta.1.jar",
         "assets/moreculling/more_culling.png",
@@ -54,9 +64,63 @@ ICONS = {
         "sodium-fabric-0.9.4-mc26.4.jar",
         "config-icon.png",
         "cdea65424b7676637b66f0bf2d65348f461f6055996d1ac60fc7acb079f386c3"
+    ],
+    "chat_heads.png": [
+        "chat_heads-1.3.8-fabric-26.4.jar",
+        "assets/chat_heads/icon.png",
+        "08e8b5f6aa105396fd3669d25fcbf5cb17b1294b34f053db5490ae8ad504de4c"
+    ],
+    "chatanimation.png": [
+        "chatanimation-fabric-1.3.7-mc26.4.jar",
+        "icon.png",
+        "eec2ba2cbcd7d9e2fa5e22b84b13b2643dce19cc6228b3e8eb282cffa5585997"
+    ],
+    "eatinganimationid.png": [
+        "eating-animation-fork-26.4.1-6.0.2.jar",
+        "assets/eatinganimationid/eatinganimationicon.png",
+        "b9f9df0db19ab8134f53acc1e8c7bfafa22931fdcb342ade65a65e8b4ff41f67"
+    ],
+    "rrls.png": [
+        "rrls-5.3.0-mc.26.4.1.jar",
+        "icon.png",
+        "c5985237cf0b801ad2936e77ba375e0d738d680a8dfde7cb5163d299779ebf96"
+    ],
+    "shulkerboxtooltip.png": [
+        "shulkerboxtooltip-fabric-5.4.4-26.4.jar",
+        "assets/shulkerboxtooltip/icon.png",
+        "29d726e3b0b4ffa6f44b13e8c3fa807b3aef68f85f8a5200018a833bc0e865f3"
+    ],
+    "shulker_box_tooltip.png": [
+        "shulkerboxtooltip-fabric-5.4.4-26.4.jar",
+        "assets/shulkerboxtooltip/textures/gui/sprites/shulker_box_tooltip.png",
+        "25c53d6d239aa0ed24fec7a5dc7eacea32060ea4acac9ca9f6ea1a7ae8570281"
+    ],
+    "smoothscrollingrefurbished.png": [
+        "SmoothScrollingRefurbished-26.4-1.11.1.jar",
+        "assets/smoothscrollingrefurbished/icon.png",
+        "b9a5844a0fb77a88377a2743349156c674a72469d01d3fe4234e4cfbdd650f90"
+    ],
+    "smoothswapping.png": [
+        "smoothswapping-0.9.11-26.3-fabric.jar.disabled",
+        "assets/smoothswapping/icon.png",
+        "405df5bec3d191e9d953bba2836f8066754c7bd38ea981398991df37298424e4"
+    ],
+    "visuality.png": [
+        "visuality-0.8.0-26.4.jar",
+        "assets/visuality/icon.png",
+        "8c8b7c07cd166999703f2089d408c45cfdb70d6882a7ee8510d9ed58a31c100c"
+    ],
+    "lambdabettergrass.png": [
+        "lambdabettergrass-2.9.1-26.3.jar",
+        "assets/lambdabettergrass/icon.png",
+        "a847b8d93a5bad833f3d157a440908dd47fd3322bae41de37657c405459d7285"
+    ],
+    "easegui.png": [
+        "easegui.jar",
+        "icon.png",
+        "157cf64cca20aba0d690993330dee6312743f90ad420fee7f1392802811f6af8"
     ]
 }
-
 
 def personal_icons(folder):
     for name, (jar, path, expected) in ICONS.items():
@@ -79,6 +143,11 @@ def package(icon_folder=None):
     files.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").rglob("*.rs"))
     files.update(p.relative_to(ROOT).as_posix() for p in
                  (ROOT / "assets/sodium_options/textures/gui/sprites").glob("*.png"))
+    for folder in ("minecraft/items", "sodium_options/models", "sodium_options/textures/item",
+                   "sodium_options/particles", "sodium_options/textures/particle",
+                   "sodium_options/polytone/custom_particles"):
+        files.update(p.relative_to(ROOT).as_posix() for p in
+                     (ROOT / "assets" / folder).rglob("*") if p.suffix in {".png", ".json"})
     native = manifest["native"]
     required = {"src/lib.rs"}
     required.update(m["helper"] for m in native["mixin"])
@@ -88,7 +157,7 @@ def package(icon_folder=None):
 
     extra = dict(personal_icons(icon_folder)) if icon_folder else {}
     path = ROOT / ("dist/private/sodium_options.hmod" if extra else "dist/sodium_options.hmod")
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(exist_ok=True, parents=True)
     with ZipFile(path, "w", compression=ZIP_STORED) as archive:
         for name in sorted(files | extra.keys()):
             source = ROOT / name

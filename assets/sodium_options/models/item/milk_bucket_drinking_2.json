@@ -1,0 +1,6 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "sodium_options:item/milk_bucket_drinking_2"
+  }
+}

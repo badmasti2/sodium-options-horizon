@@ -1,0 +1,6 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "sodium_options:item/carrot_eating_1"
+  }
+}

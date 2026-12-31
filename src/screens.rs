@@ -1,5 +1,6 @@
 fn shadow(d: &mut dyn DrawContext, text: &str, r: Rect, color: u32) {
-    let x = (r.0 + (r.2 - d.text_width(text)) * 0.5).floor();
+    // Java rounds the half-width before subtracting it from the center.
+    let x = (r.0 + r.2 * 0.5).floor() - (d.text_width(text) * 0.5).floor();
     d.text(text, [x, r.1 + ((r.3 - 8.) * 0.5).floor()], color, true);
 }
 fn frame(d: &mut dyn DrawContext, r: Rect, hover: bool, active: bool) {
@@ -36,6 +37,15 @@ impl Menu {
         }
         if enabled {
             self.add(b, action);
+        }
+    }
+    pub(super) fn pause_icon(&self, d: &mut dyn DrawContext, p: Point) {
+        if let Some([x, y, w, h]) = self.pause_button {
+            let b = Rect(x, y, w, h);
+            symbol(d, b, "mods", b.contains(p));
+            if b.contains(p) {
+                let _ = d.gui_tooltip(&[mod_api::Text::literal("Mods")], p);
+            }
         }
     }
     pub(super) fn title_buttons(&mut self, d: &mut dyn DrawContext, p: Point) {
@@ -210,5 +220,70 @@ fn live_fov_uses_degrees() {
         m.drag = Some(Drag::Fov(Rect(0., 0., 150., 20.)));
         m.release([x, 10.]);
         assert_eq!(m.pending.edits.pop().unwrap().1, expected);
+    }
+}
+
+impl Menu {
+    fn confirm_reset(&mut self, d: &mut dyn DrawContext, p: Point, w: f32, h: f32) {
+        let x = (w * 0.5).floor();
+        let y = (h * 0.5).floor() - 34.;
+        shadow(
+            d,
+            "Are you sure you want to reset your keys?",
+            Rect(0., y, w, 10.),
+            WHITE,
+        );
+        shadow(
+            d,
+            "This action cannot be undone.",
+            Rect(0., y + 17., w, 10.),
+            WHITE,
+        );
+        let width = (x - 8.).clamp(1., 150.);
+        for (confirm, label, action, left) in [
+            (true, "Continue", "reset_all", x - 4. - width),
+            (false, "Cancel", "cancel_reset", x + 4.),
+        ] {
+            let rect = Rect(left, y + 52., width, 20.);
+            frame(
+                d,
+                rect,
+                rect.contains(p) || self.reset_focus == Some(confirm),
+                true,
+            );
+            shadow(d, label, rect, WHITE);
+            self.add(rect, Action::Go(action));
+        }
+    }
+
+    fn reset_key(&mut self, key: &str) {
+        if self.pending.go.is_some() {
+            return;
+        }
+        let confirm = match key {
+            "escape" => false,
+            "left" => {
+                self.reset_focus = Some(true);
+                return;
+            }
+            "right" => {
+                self.reset_focus = Some(false);
+                return;
+            }
+            "tab" => {
+                self.reset_focus = Some(!self.reset_focus.unwrap_or(true));
+                return;
+            }
+            "enter" | "keypad.enter" | "space" => {
+                // Holding the key that opened the dialog cannot confirm it.
+                let Some(choice) = self.reset_focus else {
+                    return;
+                };
+                choice
+            }
+            _ => return,
+        };
+        self.pending.go = Some(if confirm { "reset_all" } else { "cancel_reset" });
+        self.pending.click = key != "escape";
     }
 }

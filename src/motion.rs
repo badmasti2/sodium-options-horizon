@@ -1,0 +1,356 @@
+use super::Game;
+use horizon_client::hud::{HudBatch, HudVertex};
+use sodium_options::features::enabled;
+use std::cell::RefCell;
+use std::time::Instant;
+
+#[derive(Default)]
+struct Motion {
+    view: String,
+    container: bool,
+    start: Option<Instant>,
+    first: usize,
+    last_seen: Option<Instant>,
+    chat_first: usize,
+    chat_count: u64,
+    message: Option<Instant>,
+    edit_first: usize,
+    options: Option<horizon_client::options_ui::Page>,
+}
+thread_local! { static UI:RefCell<Motion>=RefCell::new(Motion::default()); }
+
+fn fade(v: &mut HudVertex, alpha: f32) {
+    if alpha < 1.0 {
+        let a = ((v.color >> 24) as f32 * alpha.max(0.)).round() as u32;
+        v.color = (v.color & 0x00ffffff) | (a << 24);
+    }
+}
+fn out_back(t: f32) -> f32 {
+    let r = t.clamp(0., 1.) - 1.;
+    1. + 2.70158 * r * r * r + 1.70158 * r * r
+}
+fn out_cubic(t: f32) -> f32 {
+    1. - (1. - t.clamp(0., 1.)).powi(3)
+}
+
+pub fn begin(game: &Game<'_>, draw: &HudBatch, id: &str, slots: usize) {
+    if !enabled("ease") {
+        return;
+    }
+    let page = (id == "options").then(|| game.ui.options.page());
+    UI.with_borrow_mut(|ui| {
+        let now = Instant::now();
+        if ui.view != id
+            || ui.options != page
+            || ui
+                .last_seen
+                .is_none_or(|t| now.duration_since(t).as_millis() > 250)
+        {
+            ui.view.clear();
+            ui.view.push_str(id);
+            ui.options = page;
+            ui.start = Some(now);
+        }
+        ui.last_seen = Some(now);
+        ui.first = draw.vertices.len();
+        ui.container = slots > 0 || matches!(id, "inventory" | "creative_inventory" | "container");
+    })
+}
+
+pub fn finish(draw: &mut HudBatch) {
+    if !enabled("ease") {
+        return;
+    }
+    UI.with_borrow_mut(|ui| {
+        let Some(start) = ui.start else { return };
+        let ms = start.elapsed().as_secs_f32() * 1000.;
+        if ms >= 1050. {
+            ui.start = None;
+            return;
+        }
+        if matches!(ui.view.as_str(), "chat" | "playing" | "sleeping") {
+            return;
+        }
+        let (w, h) = (draw.width.max(1.), draw.height.max(1.));
+        let list = matches!(
+            ui.view.as_str(),
+            "multiplayer" | "select_world" | "world_selection" | "resource_packs" | "language"
+        ) || matches!(ui.options, Some(horizon_client::options_ui::Page::Mods));
+        let logo = ui.view == "title" && enabled("ease_logo");
+        if (ui.container && !enabled("ease_containers")) || (list && !enabled("ease_lists")) {
+            return;
+        }
+        let Some(verts) = draw.vertices.get_mut(ui.first..) else {
+            return;
+        };
+        // A glyph and its shadow must use the same progress. Quantize their centre to a row.
+        for q in verts.chunks_mut(6) {
+            let mut lo = [f32::MAX; 2];
+            let mut hi = [f32::MIN; 2];
+            for v in q.iter() {
+                for axis in 0..2 {
+                    lo[axis] = lo[axis].min(v.pos[axis]);
+                    hi[axis] = hi[axis].max(v.pos[axis]);
+                }
+            }
+            let (x, y) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5);
+            let width = hi[0] - lo[0];
+            let height = hi[1] - lo[1];
+            let row = (y / 12.).round() * 12.;
+            let (offset, scale, opacity) = if width >= w - 1. && height >= h - 1. {
+                (0., 1., out_cubic(ms / 300.))
+            } else if ui.container {
+                let k = out_cubic(ms / 250.);
+                (20. * (1. - k), 1., k)
+            } else if logo && (15.0..=53.).contains(&y) && (x - w / 2.).abs() < 141. {
+                let k = out_back((ms - ((x - w / 2. + 137.) / 30.).floor().max(0.) * 60.) / 400.);
+                (10. * (1. - k), 0.8 + 0.2 * k, k)
+            } else if logo && (53.0..=69.).contains(&y) && width >= 80. {
+                let k = 1. - (1. - (ms / 400.).min(1.)).powi(2);
+                (5. * (1. - k), 0.9 + 0.1 * k, k)
+            } else if list && y > 55. && y < h - 30. {
+                let k = out_cubic((ms - 243. * row / h) / 350.);
+                (15. * (1. - k), 1., k)
+            } else if y < 23. && width < 15. {
+                (0., 1., (ms / 300.).min(1.))
+            } else {
+                let k = out_back((ms - 243. * (1. - row / h).clamp(0., 1.)) / 400.);
+                (15. * (1. - k), 1., k)
+            };
+            for v in q {
+                v.pos[0] = x + (v.pos[0] - x) * scale;
+                v.pos[1] = y + (v.pos[1] - y) * scale + offset;
+                fade(v, opacity);
+            }
+        }
+    })
+}
+
+pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch) {
+    if enabled("message_motion") {
+        game.ui.chat.smooth = false;
+    }
+    if enabled("hide_indicator") {
+        game.ui.chat.hide_indicator = true;
+    }
+    UI.with_borrow_mut(|ui| {
+        ui.chat_first = batch.vertices.len();
+        if ui.chat_count != game.ui.chat.received {
+            ui.chat_count = game.ui.chat.received;
+            ui.message = Some(Instant::now());
+        }
+    })
+}
+pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
+    if !enabled("message_motion") {
+        return;
+    }
+    UI.with_borrow_mut(|ui| {
+        let Some(at) = ui.message else { return };
+        let t = at.elapsed().as_secs_f32() / 0.150;
+        if t >= 1. {
+            ui.message = None;
+            return;
+        }
+        let size = game.ui.chat.options.line_height() as f32 * game.ui.chat.options.scale as f32;
+        let y = batch.height - 40. - size;
+        let alpha = if enabled("message_fade") {
+            (t * std::f32::consts::FRAC_PI_2).sin()
+        } else {
+            1.
+        };
+        if let Some(verts) = batch.vertices.get_mut(ui.chat_first..) {
+            for q in verts.chunks_mut(6) {
+                let new = q.iter().any(|v| v.pos[1] > y + 0.5);
+                for v in q {
+                    v.pos[1] += size * 0.8 * (1. - t);
+                    if new {
+                        fade(v, alpha);
+                    }
+                }
+            }
+        }
+    })
+}
+pub fn input_begin(batch: &HudBatch) {
+    UI.with_borrow_mut(|ui| ui.edit_first = batch.vertices.len());
+}
+pub fn input_end(game: &Game<'_>, batch: &mut HudBatch) {
+    if !enabled("input_motion") {
+        return;
+    }
+    let Some(open) = game.ui.chat_opened else {
+        return;
+    };
+    let t = open.elapsed().as_secs_f32() / 0.170;
+    if t >= 1. {
+        return;
+    }
+    let dy = (1. - out_back(t)) * 8. * batch.height * batch.scale / 1080.;
+    UI.with_borrow(|ui| {
+        if let Some(verts) = batch.vertices.get_mut(ui.edit_first..) {
+            for v in verts {
+                v.pos[1] += dy;
+            }
+        }
+    });
+}
+
+use super::Screen;
+use horizon_client::options_ui::Page;
+use sodium_options::features::ScrollMotion;
+
+#[derive(Clone, Copy, PartialEq)]
+enum List {
+    Options(Page),
+    Worlds,
+    Servers,
+    Stats,
+    Social,
+    Links,
+}
+impl List {
+    fn current(game: &Game<'_>) -> Option<Self> {
+        if game.dragging || game.prompt_open() || game.active_editor_overlay().is_some() {
+            return None;
+        }
+        match game.screen {
+            Screen::Options => {
+                let page = game.ui.options.page();
+                match page {
+                    Page::Video | Page::Graphics | Page::Main | Page::Mods | Page::ShaderPacks => {
+                        None
+                    }
+                    Page::Packs
+                    | Page::KeyBinds
+                    | Page::Language
+                    | Page::PadBinds
+                    | Page::ModBrowser => Some(Self::Options(page)),
+                    _ if !game.settings.extras.wheel_cycles_settings => Some(Self::Options(page)),
+                    _ => None,
+                }
+            }
+            Screen::Stats => Some(Self::Stats),
+            Screen::Social => Some(Self::Social),
+            Screen::ServerLinks => Some(Self::Links),
+            _ if game.title_input_active() => match &game.title.as_ref()?.mode {
+                horizon_client::title::Mode::Select { .. } => Some(Self::Worlds),
+                horizon_client::title::Mode::Multiplayer(_) => Some(Self::Servers),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    fn step(self) -> f64 {
+        match self {
+            Self::Links => 10.,
+            Self::Worlds | Self::Servers => 18.,
+            Self::Stats => 9.,
+            _ => 18.,
+        }
+    }
+}
+thread_local! {
+    static WHEEL:RefCell<Option<(List,(f32,f32),ScrollMotion)>>=const{RefCell::new(None)};
+}
+pub fn wheel(game: &Game<'_>, delta: f64, cancel: &mut bool) {
+    if *cancel
+        || !enabled("scroll")
+        || !delta.is_finite()
+        || game.pad_stick_scroll()
+        || game.has_control_down()
+    {
+        return;
+    }
+    let Some(list) = List::current(game) else {
+        return;
+    };
+    if delta.abs() * list.step() < 0.8 {
+        return;
+    }
+    WHEEL.with_borrow_mut(|cell| {
+        let pos = game.cursor.input();
+        let view = cell.get_or_insert_with(|| (list, pos, ScrollMotion::default()));
+        if view.0 != list {
+            view.0 = list;
+            view.2 = ScrollMotion::default();
+        }
+        view.1 = pos;
+        view.2.wheel(delta * list.step());
+        *cancel = true;
+    });
+}
+pub fn move_list(game: &mut Game<'_>) {
+    WHEEL.with_borrow_mut(|cell| {
+        let Some((list, cursor, motion)) = *cell else {
+            return;
+        };
+        if !enabled("scroll") || List::current(game) != Some(list) {
+            *cell = None;
+            return;
+        }
+        let mut motion = motion;
+        let Some(delta) = motion.next_delta() else {
+            *cell = None;
+            return;
+        };
+        *cell = Some((list, cursor, motion));
+        let amount = (delta / list.step()) as f32;
+        let size = game.gui_size();
+        match list {
+            List::Options(_) => game
+                .ui
+                .options
+                .scroll_at(&game.settings, size, cursor, amount),
+            List::Stats => game.stats_scroll(amount),
+            List::Social => game.social_scroll(amount),
+            List::Links => game.server_links_scroll(amount),
+            List::Worlds | List::Servers => {
+                if let Some(title) = &mut game.title {
+                    title.scroll_worlds(amount, cursor, size);
+                }
+            }
+        }
+    });
+}
+
+// Only translate the stock selection sprite, after Horizon has processed input
+// and drawn the inventory, stack counts, selected item and attack indicator.
+pub fn hotbar(game: &Game<'_>, batch: &mut HudBatch) {
+    thread_local! {
+        static LAST:std::cell::Cell<Option<(f32,Instant)>>=const{std::cell::Cell::new(None)};
+    }
+    if !enabled("smooth_hotbar") || game.spectator() {
+        LAST.set(None);
+        return;
+    }
+    let Some([left, top]) = batch.stock_hotbar_origin else {
+        return;
+    };
+    let target = game.selected as f32 * 20.;
+    let now = Instant::now();
+    let pos = match LAST.get() {
+        Some((x, last)) => {
+            sodium_options::features::hotbar_step(x, target, now.duration_since(last).as_secs_f32())
+        }
+        None => target,
+    };
+    LAST.set(Some((pos, now)));
+    let dx = pos.round() - target;
+    if dx == 0. {
+        return;
+    }
+    let x = left - 1. + target;
+    let y = top - 1.;
+    // Anchor both corners. A pack or another mod may have removed the outline.
+    if let Some(quad) = batch
+        .vertices
+        .chunks_exact_mut(6)
+        .rev()
+        .find(|q| q[0].pos == [x, y] && q[2].pos == [x + 24., y + 23.])
+    {
+        for v in quad {
+            v.pos[0] += dx;
+        }
+    }
+}

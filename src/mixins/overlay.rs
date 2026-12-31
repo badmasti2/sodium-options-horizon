@@ -1,10 +1,3 @@
-fn hide_on_options(
-    game: &Game<'_>,
-    overlay: horizon_client::graphics::Overlay,
-) -> horizon_client::graphics::Overlay {
-    if game.screen == Screen::Options || game.title.is_some() {
-        horizon_client::graphics::Overlay::Off
-    } else {
-        overlay
-    }
+fn restore_overlay(game: &mut Game<'_>) {
+    crate::game::sodium_overlay::restore(game);
 }

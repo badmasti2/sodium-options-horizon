@@ -26,7 +26,7 @@ Open **Mods** to enable or disable each of the 38 built-in integrations. Switche
 
 Press **F3 + M** in a world to customize BetterF3. Add, reorder or repeat 15 module types across two columns. Edit individual lines, colors, spacing, scale and graphs. **F3 + F** adjusts render distance. Hold Ctrl for simulation distance or Shift to decrease it. Horizon supplies the readings. Java-only buffer data is unavailable and clock formats use presets.
 
-**Fast chest looting** — Hold Shift and drag the left mouse button across the stacks you want to transfer. A quick sweep includes slots between mouse events. Dragging back across a slot or into your inventory during the same sweep leaves the transferred stacks in place. Toggle **Mouse Tweaks → Shift Drag Quick Move** to control this behavior.
+**Shift + left-drag** moves stacks between your main inventory and hotbar in either direction. In a container, drag across stacks to transfer them to the other side. A quick sweep includes slots between mouse events. Dragging back across a slot or into your inventory during the same sweep leaves the transferred stacks in place. Toggle **Mouse Tweaks → Shift Drag Quick Move** to control this behavior.
 
 **Upgrading from December 24** — In your instance, open **Settings → Installation → Game version** and select the December 30 update before building. December 24 lacks the required tooltip hook. Keep any world with a missing-mod warning closed until the launcher lists sodium_options 1.3.0.
 

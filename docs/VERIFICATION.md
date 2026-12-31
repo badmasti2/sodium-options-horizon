@@ -9,3 +9,5 @@ The public build uses distributable artwork. The launcher compiled it separately
 Remote multiplayer, sound, every combination of settings and other Horizon revisions were outside these checks. No performance benchmarks were run.
 
 The public build was also checked with a nine-stack chest. A fast Shift-drag across the row and back into the inventory moved all nine stacks exactly once. With Shift Drag Quick Move off, only the original shift-click moved a stack.
+
+In the survival inventory, the same gesture moved nine different stacks from the main grid to the hotbar and back. All 45 items were accounted for and the cursor was empty after both transfers. A separate barrel test also moved all nine stacks.

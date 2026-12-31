@@ -1,12 +1,12 @@
 # Credits and redistribution
 
-The [MIT grant](../LICENSE) covers the original Rust implementation and packaging work of this project. The public launcher archive contains the original notices for the included code and artwork. Project names identify compatibility and inspiration. None of the upstream teams sponsors or maintains this package.
+The [MIT grant](../LICENSE) covers the original Rust implementation and packaging work of this project. The default build includes the original notices for the bundled code and artwork. Project names identify compatibility and inspiration. None of the upstream teams sponsors or maintains this package.
 
 ## Native code and build inputs
 
-- [Horizon 66610a2](https://github.com/horizon-rust/horizon/tree/66610a21ef0f07dd79a9c333f58d96a10c3b4186) by Ludovic Marie and contributors uses LGPL-3.0-or-later. The optional Windows ZIP includes the generated source of the changed functions and entry points in `patch-source/`, with the Horizon licence, GPL v3 text and third-party notices. The launcher supplies the original runtime and SDK separately. The [build guide](BUILD.md) describes how to rebuild or replace the libraries.
+- [Horizon 66610a2](https://github.com/horizon-rust/horizon/tree/66610a21ef0f07dd79a9c333f58d96a10c3b4186) by Ludovic Marie and contributors uses LGPL-3.0-or-later. Horizon Launcher provides the runtime, compiler and SDK. See [Build from source](BUILD.md).
 - [AppleSkin for Horizon 0.2.1](https://github.com/Jorungandr/horizon-rust-mods/tree/main/native/appleskin) by Jorungandr was adapted for the settings menu, HUD and tooltip hooks. The MIT notice, the original [AppleSkin](https://github.com/squeek502/AppleSkin) credits and The Unlicense for the saturation artwork are in [LICENSE](../LICENSE).
-- The public package contains no Java mod executables, game client, prepared game resources or shader packs. The screenshots show the menus running with separately installed resources.
+- The default archive contains no Java mod executables, game client, prepared game resources or shader packs.
 
 ## Bundled artwork
 
@@ -25,7 +25,7 @@ All bundled MIT notices are in [LICENSE](../LICENSE). The unmodified Distant Hor
 
 ## Compatibility references
 
-The table records the upstream projects and versions used as references. An entry here does not mean that upstream Java code, its complete feature set or its logo is included. The public picker draws its controls without the optional Iris texture. The [local artwork option](BUILD.md#personal-artwork) takes locally supplied files. It grants no additional redistribution rights.
+The table records the upstream projects and versions used as references. An entry here does not mean that upstream Java code, its complete feature set or its logo is included. The default picker draws its controls without the optional Iris texture. The [local artwork option](BUILD.md#personal-artwork) takes locally supplied files. It grants no additional redistribution rights.
 
 | Project | Version | Author or team | Declared terms |
 | --- | --- | --- | --- |
@@ -50,9 +50,9 @@ The table records the upstream projects and versions used as references. An entr
 | [Smooth Swapping](https://github.com/Schauweg/Smooth-Swapping) | 0.9.11 | Schauweg, Riflusso | GNU LGPL 3.0 |
 | [Visuality](https://github.com/PinkGoosik/visuality) | 0.8.0+26.4 | PinkGoosik | MIT |
 
-## New reference projects in 1.2.0
+## Reference projects
 
-This is an independent implementation of the behaviors listed here. The Java projects below are references. No source or artwork from these fourteen projects is bundled. Their licences apply to their respective upstream projects. See the existing notices for AppleSkin and the earlier integrations.
+The Java projects below are references for the Rust integrations. BetterF3 module names, defaults, layout and motion are adapted from BetterF3 20.0.0 under the MIT licence. Its full notice is in the root LICENSE. The Java JAR and Java source tree are excluded. Their licences apply to their respective upstream projects. See the existing notices for AppleSkin and the earlier integrations.
 
 | Reference project | Maintainer | Upstream licence |
 | --- | --- | --- |

@@ -2,33 +2,41 @@
 
 Sodium-style video settings, a searchable Mods screen, shader and LOD controls, and everyday HUD and inventory improvements in one native Horizon mod. The interface is written in Rust and uses Horizon’s renderer and settings.
 
-**Version 1.2.0** · **Windows x64** · **Horizon nightly-2026-12-30-66610a2** · **Minecraft Java Edition 26.4.1**
+**Version 1.3.0** · **Windows x64** · **Horizon nightly-2026-12-30-66610a2** · **Minecraft Java Edition 26.4.1**
 
-[Download the launcher mod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/sodium_options.hmod) · [Windows x64 ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/sodium-options-horizon-1.2.0-windows-x64.zip) · [Source ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/sodium-options-horizon-1.2.0-source.zip) · [Checksums](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/SHA256SUMS.txt)
+[Download the launcher mod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/sodium_options.hmod) · [Windows x64 ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/sodium-options-horizon-1.3.0-windows-x64.zip) · [Source ZIP](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/sodium-options-horizon-1.3.0-source.zip) · [Checksums](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/SHA256SUMS.txt)
 
 ![Sodium-style video settings in Horizon](docs/video.png)
 
 ## Installation
 
 1. In [Horizon Launcher](https://playhorizon.dev/download), prepare `nightly-2026-12-30-66610a2` using your own game files. Close the game. On upgrade, back up your saves and move the previous mod outside the instance.
-2. Download [sodium_options.hmod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/sodium_options.hmod) and compare its SHA-256 with [SHA256SUMS.txt](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.2.0/SHA256SUMS.txt). In PowerShell, run `Get-FileHash .\sodium_options.hmod -Algorithm SHA256`.
+2. Download [sodium_options.hmod](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/sodium_options.hmod) and compare its SHA-256 with [SHA256SUMS.txt](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.0/SHA256SUMS.txt). In PowerShell, run `Get-FileHash .\sodium_options.hmod -Algorithm SHA256`.
 3. Open the instance folder containing `options.txt`. Place the unopened archive in `horizon-native-mods`. Keep one copy. In `horizon-mods.txt` add or update the line `mod.sodium_options:true`. Preserve the other entries.
-4. Review the native code before approving it. It runs with your Windows permissions. Let the launcher compile the mod, then select the resulting native build. Confirm that the launcher lists `sodium_options 1.2.0` before opening a saved world.
+4. Review the native code before approving it. It runs with your Windows permissions. Let the launcher compile the mod, then select the resulting native build. Confirm that the launcher lists `sodium_options 1.3.0` before opening a saved world.
 5. Open **Options → Video Settings**. Use the **Mods** icon to search for features and open their settings.
 
 **If the launcher warns about a missing mod, leave that world closed.** Check the selected build and restore the matching mod first.
 
 Already have the exact native runtime cached? The [precompiled package](precompiled/README.md) runs separately using those files. Choose one installation method. For a different Horizon revision the hooks need a compatible build. See [build instructions](docs/BUILD.md).
 
-## What’s new in 1.2.0
+## What’s new in 1.3.0
 
-**Chat Heads now puts the face first**, before timestamps, rank tags and the opening bracket. This release adds 14 native integrations. Pick an entry in **Mods** and use its sliders button to open the available controls.
+Open **Mods** to enable or disable each of the 38 built-in integrations. Switches save immediately. Use the sliders button for detailed settings, then choose **Apply** or **Undo**. If you disable Mod Menu, open the stock **Mods** screen and select **Integrations** to restore it. Separate native mod files remain managed by Horizon Launcher.
+
+Press **F3 + M** in a world to customize BetterF3. Add, reorder or repeat 15 module types across two columns. Edit individual lines, colors, spacing, scale and graphs. **F3 + F** adjusts render distance. Hold Ctrl for simulation distance or Shift to decrease it. Horizon supplies the readings. Java-only buffer data is unavailable and clock formats use presets.
+
+**Upgrading from December 24** — In your instance, open **Settings → Installation → Game version** and select the December 30 update before building. December 24 lacks the required tooltip hook. Keep any world with a missing-mod warning closed until the launcher lists sodium_options 1.3.0.
+
+[Browse the settings guide](docs/SETTINGS.md)
+
+## Gameplay and interface integrations
 
 | Integration | How to use it |
 | --- | --- |
 | Better Statistics Screen | Search, sort, filter and group statistics. Inspect items and mobs. **Save** writes JSON snapshots to `stats_exports`. Click the source name to cycle through them. Reading a snapshot leaves world statistics alone. |
 | Better Advancements | Drag to pan, scroll to zoom and click the percentage to reset. Hover over a node to inspect its requirements. |
-| BetterF3 | Choose a color palette, shadow, spacing, margins, columns and background opacity. Horizon still controls module visibility and reduced debug information. |
+| BetterF3 | Customize the debug overlay with F3 + M or restore the stock overlay from Mods. |
 | Fancy Toasts | Customize the theme, movement, position and sound of advancement cards. Recipe notifications keep Horizon’s layout. |
 | More Chat History | Scroll back through up to 16,384 messages in the current session. |
 | InvMove | Use mapped movement keys in supported inventory screens. Text fields take priority. |
@@ -59,7 +67,7 @@ The blue burn state is tracked during play. A client installation alone cannot c
 | Feature | Implementation |
 | --- | --- |
 | Sodium, Reese’s Sodium Options and Mod Menu | Native Rust menus, search, controls, integration details and installed mod discovery. Horizon saves and applies the underlying options. |
-| BBE, More Culling, Sodium Extra | Controls use Horizon’s available mesh caches, visibility, animation, particle and display systems. |
+| BBE, More Culling, Sodium Extra | Set block entity draw limits by type, cave visibility, animation, particle and display options. |
 | Distant Horizons | A dedicated [settings screen](docs/lod.png) beside FOV drives Horizon’s existing LOD system. CPU Load shares Horizon’s workers. Some generator settings are unavailable. |
 | Iris | The picker and preview are implemented in Rust. Horizon loads shaders and provides pack-specific settings. Support for Java GLSL packs depends on Horizon. |
 | Continuity and Fusion | Use Horizon’s resource loader and supported connected texture formats. |

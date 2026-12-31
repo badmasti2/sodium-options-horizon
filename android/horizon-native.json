@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "sodium_options_mobile",
+  "version": "0.1.0",
+  "game": "26.3",
+  "horizon": "4bd82ed45b724f919f1c91c6fa8508906d85d981",
+  "mixins": "0000000000000000000000000000000000000000",
+  "binaries": {
+    "aarch64-linux-android": "bin/aarch64-linux-android/libsodium_options_mobile.so"
+  }
+}

@@ -6,7 +6,7 @@ use mod_api::{
 };
 use std::cell::Cell;
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default)]
 struct Gesture {
     menu: Option<MenuRef>,
     button: Option<i32>,
@@ -14,6 +14,7 @@ struct Gesture {
     start: Option<usize>,
     replaced: bool,
     wheel: f64,
+    loot: Option<([f32; 2], Vec<usize>)>,
 }
 thread_local! {static GESTURE: Cell<Gesture> = Cell::default();}
 
@@ -185,6 +186,25 @@ fn collect(h: &mut dyn ClientHost, m: MenuRef, slot: usize, shift: bool) -> bool
     }
 }
 
+// Mouse samples can skip entire slots. Clip the swept segment against each visible slot.
+fn entry(from: [f32; 2], to: [f32; 2], rect: [f32; 4]) -> Option<f32> {
+    let (mut begin, mut end) = (0.0_f32, 1.0_f32);
+    for i in 0..2 {
+        let d = to[i] - from[i];
+        let lo = rect[i] - from[i];
+        let hi = lo + rect[i + 2];
+        if d == 0.0 {
+            if lo > 0.0 || hi <= 0.0 {
+                return None;
+            }
+        } else {
+            begin = begin.max((lo / d).min(hi / d));
+            end = end.min((lo / d).max(hi / d));
+        }
+    }
+    (begin < end).then_some(begin)
+}
+
 impl Gesture {
     fn input(&mut self, h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> bool {
         let m = event.menu;
@@ -234,6 +254,13 @@ impl Gesture {
                     (1, Some(Some(_))) if enabled("mouse_place") && slot.is_some() => Some(1),
                     _ => None,
                 };
+                self.loot =
+                    if self.button == Some(0) && event.modifiers & 1 != 0 && enabled("mouse_shift")
+                    {
+                        slot.map(|i| (h.cursor(), vec![i]))
+                    } else {
+                        None
+                    };
                 self.start = slot;
                 self.last = slot;
                 self.replaced = false;
@@ -244,9 +271,39 @@ impl Gesture {
                 pressed: false,
             } if self.button == Some(button) => {
                 self.button = None;
+                self.loot = None;
                 std::mem::take(&mut self.replaced)
             }
             ContainerMouseInput::Drag { button, .. } if self.button == Some(button) => {
+                if let Some((pos, seen)) = &mut self.loot {
+                    let to = h.cursor();
+                    let from = std::mem::replace(pos, to);
+                    self.last = slot;
+                    if event.modifiers & 1 == 0 || !matches!(m.carried(h), Some(None)) {
+                        return self.replaced;
+                    }
+                    let mut hits = Vec::new();
+                    if let Some(boxes) = m.slot_boxes(h) {
+                        for (i, rect) in boxes.into_iter().enumerate() {
+                            if let Some(t) = rect.and_then(|r| entry(from, to, r)) {
+                                hits.push((t, i));
+                            }
+                        }
+                        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    }
+                    let player = matches!(m.slot_backing(h, 0), Some(MenuSlotBacking::CraftResult));
+                    let source = side(player, m.slot_backing(h, seen[0]));
+                    for i in hits.into_iter().map(|(_, i)| i).chain(slot) {
+                        if !seen.contains(&i)
+                            && source.is_some()
+                            && side(player, m.slot_backing(h, i)) == source
+                        {
+                            seen.push(i);
+                            self.replaced |= collect(h, m, i, true);
+                        }
+                    }
+                    return self.replaced;
+                }
                 if self.last == slot {
                     return self.replaced;
                 }
@@ -292,6 +349,15 @@ pub fn handle(h: &mut dyn ClientHost, event: &ContainerMouseInputPreEvent) -> Fl
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fast_loot_crosses_slots_in_both_directions() {
+        let rect = [18., 0., 16., 16.];
+        assert!(entry([8., 8.], [80., 8.], rect).is_some());
+        assert!(entry([80., 8.], [8., 8.], rect).is_some());
+        assert!(entry([26., -8.], [26., 28.], rect).is_some());
+        assert!(entry([8., 26.], [80., 26.], rect).is_none());
+        assert!(entry([8., 8.], [16., 8.], rect).is_none());
+    }
     #[test]
     fn fractional_wheel_and_inventory_sides() {
         let mut f = 0.;

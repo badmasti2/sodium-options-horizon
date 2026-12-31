@@ -45,7 +45,7 @@ def sha(f):
 
 assert (
     sha(output / "sodium_options.hmod")
-    == "d02d41aa3746ebba3bc78c03834ac5485546f02d10dc1aa35228e7b47a877469"
+    == "fab858404072a090ffb458c454915eb4e634098d58bba80d23d0d333182d0921"
 )
 with zipfile.ZipFile(output / "sodium_options.hmod") as z:
     for name in z.namelist():

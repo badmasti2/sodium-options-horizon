@@ -1,5 +1,7 @@
 # Sodium Options Mobile 0.1.0
 
+**Untested on Android.** The host callback test and ARM64 binary checks passed. Installation and gameplay still need a device test.
+
 An experimental ARM64 add-on for [Rayan-XOO’s Horizon for Android 0.4.7](https://github.com/Rayan-XOO/horizon/releases/tag/android-v0.4.7), Minecraft Java 26.3, Android 8 or later. The package uses the port’s [native mod interface](https://github.com/Rayan-XOO/horizon/blob/4bd82ed45b724f919f1c91c6fa8508906d85d981/docs/android-mods.md). It does not run on 32-bit phones or Java launchers.
 
 ## Install
@@ -39,5 +41,3 @@ python3 android/build.py
 On Windows, use `python` in place of `python3`. The script runs the callback tests on the build machine, cross-compiles the shared library for API 26, checks its entry point and 16 KB alignment, and writes `dist/sodium_options_mobile.hnmod`.
 
 The vendored [ABI 4 Rust file](https://github.com/Rayan-XOO/horizon/blob/4bd82ed45b724f919f1c91c6fa8508906d85d981/crates/horizon-native-abi/src/lib.rs) and its [MIT licence](abi/LICENSE) come from the pinned Android release. The game supplies the host side.
-
-The library passed host tests and static binary inspection. Device installation, touch input, on-screen layout and actual culling still need verification on Android.

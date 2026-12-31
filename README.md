@@ -1,15 +1,19 @@
 # Sodium Options for Horizon
 
+**Linux, macOS and Android are untested in-game.** Only Windows x64 has been tested in Horizon. The Android preview includes HUD and culling controls only.
+
 Sodium-style video settings, a searchable Mods screen, shader and LOD controls, and everyday HUD and inventory improvements in one native Horizon mod. The interface is written in Rust and uses Horizon’s renderer and settings.
 
 **Desktop 1.3.1** · Horizon `nightly-2026-12-30-66610a2` · Minecraft Java Edition 26.4.1
 
+[Download desktop v1.3.1](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options.hmod) · [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options_mobile.hnmod) · [Windows ZIP, source and checksums](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.1)
+
 | Platform | File | Verification |
 | --- | --- | --- |
 | Windows x64 | `sodium_options.hmod` | Launcher build, tests and Survival inventory check |
-| Linux x86-64 (glibc) | Same desktop file | Rust cross-build. Needs an in-game check on Linux |
-| macOS, Intel or Apple silicon | Same desktop file | Rust cross-build. Needs an in-game check on macOS |
-| Android ARM64 | [Sodium Options Mobile 0.1.0](android/README.md) | Separate HUD and culling mod for Rayan-XOO's Android port 0.4.7. Host tests and binary inspection only |
+| Linux x86-64 (glibc) | Same desktop file | **Untested in-game.** Rust library cross-compiled |
+| macOS, Intel or Apple silicon | Same desktop file | **Untested in-game.** Both Rust targets cross-compiled |
+| Android ARM64 | [Sodium Options Mobile 0.1.0](android/README.md) | **Untested on Android.** Host tests and binary inspection only |
 
 ![Sodium-style video settings in Horizon](docs/video.png)
 

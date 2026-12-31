@@ -1,6 +1,6 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.3.0"
+version = "1.3.1"
 description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"

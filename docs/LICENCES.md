@@ -2,6 +2,10 @@
 
 The [MIT grant](../LICENSE) covers the original Rust implementation and packaging work of this project. The default build includes the original notices for the bundled code and artwork. Project names identify compatibility and inspiration. None of the upstream teams sponsors or maintains this package.
 
+## Android edition
+
+The mobile package uses [horizon-native-abi](https://github.com/Rayan-XOO/horizon/tree/4bd82ed45b724f919f1c91c6fa8508906d85d981/crates/horizon-native-abi) from Horizon for Android 0.4.7. The unmodified mod-side Rust file and [upstream MIT notice](../android/abi/LICENSE) are in `android/abi`. The native package includes both MIT notices in `mixins/sodium_options_mobile/LICENSE`. The Google Android NDK is a separate build tool.
+
 ## Native code and build inputs
 
 - [Horizon 66610a2](https://github.com/horizon-rust/horizon/tree/66610a21ef0f07dd79a9c333f58d96a10c3b4186) by Ludovic Marie and contributors uses LGPL-3.0-or-later. Horizon Launcher provides the runtime, compiler and SDK. See [Build from source](BUILD.md).

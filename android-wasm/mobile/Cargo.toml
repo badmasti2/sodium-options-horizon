@@ -1,0 +1,15 @@
+[package]
+name = "sodium_options_mobile"
+version = "2.0.1"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+horizon-mod-sdk = { path = "../crates/horizon-mod-sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = true

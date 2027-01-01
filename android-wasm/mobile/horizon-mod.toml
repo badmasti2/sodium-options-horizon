@@ -1,0 +1,9 @@
+id = "sodium_options_mobile"
+name = "Sodium Options Mobile"
+version = "2.0.1"
+description = "Android subset with a configurable debug HUD, minimap, zoom and searchable recipe browser."
+authors = []
+api = "0.1"
+side = "client"
+capabilities = ["recipes", "ui", "input", "game-read", "chat", "storage", "hud", "render"]
+experimental = ["recipes", "ui", "input", "render"]

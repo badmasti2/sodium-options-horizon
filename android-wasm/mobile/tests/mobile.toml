@@ -1,0 +1,37 @@
+[player]
+x=-1.25
+y=70.0
+z=16.0
+yaw=90.0
+pitch=0.0
+dimension="minecraft:overworld"
+[[step]]
+expect.commands=["sodium"]
+[[step]]
+command="sodium hud on"
+expect.feedback="hud on"
+expect.panel=["XYZ: -1.25 / 70.00 / 16.00","Chunk: -1 4 1 [14 6 0]","Facing: West (90.0 / 0.0)","minecraft:overworld"]
+[[step]]
+command="sodium xyz off"
+[[step]]
+reload=true
+ticks=5
+frames=2
+expect.panel=["Chunk: -1 4 1 [14 6 0]","Facing: West (90.0 / 0.0)","minecraft:overworld"]
+[[step]]
+command="sodium zoom on"
+expect.feedback="zoom on"
+[[step]]
+command="sodium magnify off"
+[[step]]
+command="sodium zoom on"
+expect.error="Unknown or disabled option"
+[[step]]
+command="sodium items off"
+[[step]]
+command="sodium map off"
+[[step]]
+title-screen=true
+ticks=5
+frames=2
+expect.panel=[]

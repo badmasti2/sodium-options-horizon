@@ -1,19 +1,22 @@
 # Sodium Options for Horizon
 
-**Linux, macOS and Android are untested in-game.** Only Windows x64 has been tested in Horizon. The Android preview includes HUD and culling controls only.
+**Linux, macOS and Android are untested in-game.** Only Windows x64 has been tested in Horizon. The [Android WebAssembly preview](android-wasm/README.md) includes a debug HUD, minimap, zoom and recipe browser.
 
 Sodium-style video settings, a searchable Mods screen, shader and LOD controls, and everyday HUD and inventory improvements in one native Horizon mod. The interface is written in Rust and uses Horizon’s renderer and settings.
 
 **Desktop 1.3.4** · Horizon `nightly-2026-12-30-66610a2` · Minecraft Java Edition 26.4.1
 
-[Download desktop v1.3.4](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.4/sodium_options.hmod) · [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options_mobile.hnmod) · [Windows ZIP, source and checksums](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.4)
+[Download desktop v1.3.4](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.4/sodium_options.hmod) · [Android 2.0.1 preview](android-wasm/README.md) · [Windows ZIP, source and checksums](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.4)
 
 | Platform | File | Verification |
 | --- | --- | --- |
 | Windows x64 | `sodium_options.hmod` | Launcher build and focused functional checks |
 | Linux x86-64 (glibc) | Same desktop file | **Untested in-game.** Earlier 1.3.1 library cross-compiled |
 | macOS, Intel or Apple silicon | Same desktop file | **Untested in-game.** Both targets cross-compiled for 1.3.1 |
-| Android ARM64 | [Sodium Options Mobile 0.1.0](android/README.md) | **Untested on Android.** Host tests and binary inspection only |
+| Android 64-bit · saryu14-hyc | [Mobile 2.0.1](android-wasm/README.md) | **Untested on Android.** 10 sandbox steps passed |
+| Android ARM64 · Rayan-XOO | [Sodium Options Mobile 0.1.0](android/README.md) | **Untested on Android.** Host tests and binary inspection only |
+
+**Desktop development status.** The private 2.0.1 source passed Cargo checks for Linux x86-64 and Intel and Apple Silicon macOS. Linux used an explicit ALSA link declaration for cross-checking. Linking, launcher integration and gameplay on those platforms remain unverified. The public desktop download remains 1.3.4.
 
 ![Sodium-style video settings in Horizon](docs/video.png)
 

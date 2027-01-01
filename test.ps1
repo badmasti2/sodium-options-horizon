@@ -13,7 +13,7 @@ if (!$pin -or $metadata.horizon -ne $pin -or 'sodium_options' -notin $metadata.m
 }
 $rust = Join-Path $LauncherHome 'rust/1.99.1-x86_64-pc-windows-gnu'
 $sdk = Join-Path $LauncherHome 'native/prebuilt-package'
-$target = Get-ChildItem -LiteralPath "$LauncherHome/native/prebuilt-build" -Directory -Filter '66610a21ef0f-*' | Select-Object -First 1
+$target = Get-ChildItem -LiteralPath "$LauncherHome/native/prebuilt-build" -Directory -Filter '0632bb989214-*' | Select-Object -First 1
 if (!$target) {throw 'Build the mod with the pinned launcher first.'}
 $deps = Join-Path $target.FullName 'target/x86_64-pc-windows-gnu/release/deps'
 $hostDeps = Join-Path $target.FullName 'target/release/deps'

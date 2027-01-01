@@ -12,6 +12,7 @@ pub mod jei;
 pub mod leaves;
 pub mod voice;
 pub mod replay;
+pub mod acoustics;
 pub mod armor;
 pub mod capes;
 pub mod flowing;
@@ -234,9 +235,19 @@ impl Hooks for Mod {
         }
     }
 
+    fn play_sound(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::PlaySoundEvent<'_>) {
+        acoustics::play(event);
+    }
+    fn play_sound_source(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::PlaySoundSourceEvent<'_>) {
+        acoustics::started(event.sound);
+    }
+    fn entity_footstep(&self, host: &dyn ClientHost, event: &mut mod_api::EntityFootstepEvent<'_>) -> mod_api::Flow {
+        acoustics::step(host,event)
+    }
     fn client_tick_post(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientTickPostEvent) {
         self.zoomify.client_tick_post(host, event);
         self.freecam.client_tick_post(host, event);
+        acoustics::tick(host);
         armor::tick(host);
         capes::online::tick(host);
         self.bobby.client_tick_post(host, event);
@@ -363,6 +374,7 @@ impl Hooks for Mod {
     fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
         registrar.ask_player_exhaustion();
         self.replay.register(registrar, context);
+        let _ = voicechat_engine::mix::POSITIONAL_FILTER.set(acoustics::proximity);
         self.voice.register(registrar, context);
         self.zoomify.register(registrar, context);
         self.freecam.register(registrar, context);
@@ -915,6 +927,7 @@ impl Hooks for Mod {
         Flow::Continue
     }
     fn submit_custom_geometry(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {
+        acoustics::draw_debug(event);
         if features::enabled("replay_mod") { self.replay.submit_custom_geometry(host, event); }
     }
     fn register_gui_layers(&self, host: &mod_api::RegistrationContext, event: &mut mod_api::RegisterGuiLayersEvent<'_>) {
@@ -980,6 +993,7 @@ impl Hooks for Mod {
         freecam::exit(host);
         armor::clear();
         capes::online::clear();
+        acoustics::clear();
         self.bobby.client_level_unload(host, event);
     }
     fn client_disconnecting(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::ClientDisconnectingEvent) {

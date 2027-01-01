@@ -1,25 +1,21 @@
-// The launcher matches the operation signature exactly, including its last comma.
 fn blue_preview(
-    at: [f64; 3],
-    width: f32,
-    height: f32,
-    cam: glam::DVec3,
-    yaw: f32,
+    verts: Vec<horizon_client_render::render_geometry::Vertex>,
+    gui: glam::Mat4,
+    fire: Option<(f32, f32)>,
     sprites: &std::collections::HashMap<String, horizon_client::hud::Rect>,
-    light: u8,
-    out: &mut Vec<horizon_client::mesher::Vertex>,
+    wings: &[std::ops::Range<usize>],
     paint: impl FnOnce(
-        [f64; 3],
-        f32,
-        f32,
-        glam::DVec3,
-        f32,
+        Vec<horizon_client_render::render_geometry::Vertex>,
+        glam::Mat4,
+        Option<(f32, f32)>,
         &std::collections::HashMap<String, horizon_client::hud::Rect>,
-        u8,
-        &mut Vec<horizon_client::mesher::Vertex>
-    ) -> (),
-) {
+        &[std::ops::Range<usize>]
+    ) -> Vec<(f32, [[f32; 3]; 4], [[f32; 2]; 4], u32, Option<u32>)>,
+) -> Vec<(f32, [[f32; 3]; 4], [[f32; 2]; 4], u32, Option<u32>)> {
+    if fire.is_none() {
+        return paint(verts, gui, fire, sprites, wings);
+    }
     crate::game::sodium_fire::with_sprites(sprites, "soul_players", |atlas| {
-        paint(at, width, height, cam, yaw, atlas, light, out)
-    });
+        paint(verts, gui, fire, atlas, wings)
+    })
 }

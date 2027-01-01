@@ -113,7 +113,7 @@ pub fn on_update(game: &mut crate::game::Game<'_>) {
         };
         let Some(mut chunk) = horizon_client::save::decode_lit(
             &tag,
-            game.pack.assets.registry,
+            &game.pack.assets.registry,
             game.res.biomes(),
             layout,
             sky_light,
@@ -164,7 +164,7 @@ pub fn on_forget(
         height: d.height,
         logical_height: d.logical_height,
     };
-    let registry = game.pack.assets.registry;
+    let registry = &game.pack.assets.registry;
     let biomes = game.res.biomes();
     for &(x, z) in gone.iter() {
         if bridge::is_fake(&dimension, [x, z]) {

@@ -6,8 +6,8 @@ root=Path(__file__).resolve().parents[1]
 ver=Path(sys.argv[1]).resolve()
 launcher=ver.parents[1]
 meta=json.loads((ver/"native-mods.json").read_text())
-if meta["horizon"]!="66610a21ef0f07dd79a9c333f58d96a10c3b4186" or [(x["id"],x["version"]) for x in meta["mods"]]!=[("sodium_options","2.0.1")]:
-    raise ValueError("Use the matching v2.0.1 launcher build")
+if meta["horizon"]!="0632bb989214233e82dcd837950a521c15d97d02" or [(x["id"],x["version"]) for x in meta["mods"]]!=[("sodium_options","2.1.0")]:
+    raise ValueError("Use the matching v2.1.0 launcher build")
 libs={"sodium_options.dll","horizon_patch.dll"}
 if {l["file"] for l in meta["libraries"]}!=libs:
     raise ValueError("Unexpected libraries")
@@ -22,7 +22,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 mod=dist/"sodium_options.hmod"
-if sha(mod.read_bytes())!="0f7a72cb261a2343ae1eede799a7cdf26278f7735d98211894d3d3fad4b836db":
+if sha(mod.read_bytes())!="762f8cd2ab98efbefda89a7328185ca3542c02d5cd4df97b9abd71305e36d5d6":
     raise ValueError("Unexpected public archive")
 files={}
 with zipfile.ZipFile(mod) as z:
@@ -64,6 +64,6 @@ with zipfile.ZipFile(buf,"w") as archive:
                 if any(value.lower().encode(enc) in data.lower() for enc in ["utf8","utf-16-le"]):
                     raise ValueError("Local path in "+name)
         archive.writestr(zipfile.ZipInfo(name),data,compress_type=zipfile.ZIP_DEFLATED)
-archive_path=dist/"sodium-options-horizon-2.0.1-windows-x64.zip"
+archive_path=dist/"sodium-options-horizon-2.1.0-windows-x64.zip"
 archive_path.write_bytes(buf.getvalue())
 print(sha(archive_path.read_bytes()),archive_path.name)

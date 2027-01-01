@@ -27,6 +27,35 @@ Press **F3** to display diagnostics. **F3 + M** opens the editor. General Settin
 
 Horizon supplies native process memory, renderer and hardware data. It has no JVM or Java chunk builder buffer pool. Available Buffers shows N/A. Server light and slime checks require a local world. Clock formats use presets. The editor follows BetterF3 20.0.0 with Horizon controls.
 
+## Audio
+
+Open **Mods**, search for **Sound Physics Remastered** or **Presence Footsteps**, and select the gear. Both integrations default to on. The two top-level switches operate independently. Changes use the same Apply and Done workflow as the other integrations.
+
+| Integration | Settings that affect playback |
+| --- | --- |
+| Sound Physics Remastered · General | On/off, reverb gain, brightness, distance and minimum reflected distance, block absorption, occlusion variation, default reflectivity and occlusion, air absorption, underwater filtering and ambient sound evaluation, proximity voice effects and Hear yourself |
+| Sound Physics Remastered · Performance | Environment rays and bounces, partial-block occlusion, occlusion ray and absorption limits, strict occlusion and maximum processing distance |
+| Sound Physics Remastered · Debug | Render sound bounces and render occlusion, both off by default |
+| Presence Footsteps · Volume | On/off, global volume, local and other player gains, hostile and passive gains, running adjustment, wet ground and foliage |
+| Presence Footsteps · Footsteps | Footwear, multiplayer player sounds, entity selection and horse gallop suppression |
+
+### Voice routing
+
+Enable **Simple Voice Chat integration** and use matching output selections in the game and voice chat. Incoming proximity speech uses the existing stereo voice output with a separate mono reflection signal sent to Horizon. A device mismatch suppresses the reflection signal. Group playback and the microphone test stay out of the room effects. The separate **Hear yourself** switch defaults to off. Use headphones. It adds only reflections of audio you transmit in an active session. It cannot be used as an offline microphone test.
+
+### Example footstep resource pack
+
+Start with a resource pack compatible with your game. Under `assets/presencefootsteps/`, add these four files.
+
+| Relative path | Contents |
+| --- | --- |
+| `config/blockmap.json` | `{"minecraft:stone":"teststep"}` |
+| `config/acoustics/teststep.json` | `{"type":"events","walk":{"type":"basic","name":"fixture.step_test","volume":65,"pitch":105}}` |
+| `sounds.json` | `{"fixture.step_test":{"sounds":["presencefootsteps:fixture/step_test"]}}` |
+| `sounds/fixture/step_test.ogg` | A short mono Ogg Vorbis footstep you are licensed to use |
+
+Apply the pack in **Resource Packs** and walk on stone. Remove it and reload to return to the bundled profiles. The adapter also accepts supported mappings in `config/primitivemap.json` and named profiles in the `contents` object of `config/acoustics.json`. The winning file per path overrides bundled entries. Some Java tags, acoustic types and pack stacking rules are unsupported. See [audio limitations](../MISSING_API.md#audio-in-210).
+
 ## Settings by integration
 
 These tables reflect the packaged catalog. A dash in the default column means Horizon maintains the value. Some settings depend on the selected renderer, pack or parent switch.

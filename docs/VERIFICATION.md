@@ -1,3 +1,27 @@
+# Desktop 2.1.0
+
+Windows x64, Horizon `nightly-2027-01-01-0632bb9`, Minecraft Java Edition 26.4.1. Checks used temporary profiles and local test worlds with sound enabled. The mod suite passed 329 tests and the voice engine passed 36.
+
+## In-game audio checks
+
+The launcher build completed an 81-step game script. The table shows the native audio channel settings when the same bell event started in five environments. Lower cutoffs remove more high frequencies. The three sends control how much audio reaches each of Horizon's reverberation buses. These readings demonstrate routing and filtering. They cannot establish listening quality.
+
+| Scene | Low-pass cutoff | Reverb sends |
+| --- | ---: | --- |
+| Open terrain | 19,657 Hz | 0.266 / 0.035 / 0.002 |
+| Behind a stone wall | 4,658 Hz | 0.522 / 0.041 / 0.002 |
+| Enclosed stone room | 19,724 Hz | 0.880 / 0.880 / 0.119 |
+| Constructed underground cavern | 19,657 Hz | 0.286 / 0.371 / 0.770 |
+| Underwater | 6,538 Hz | 0.344 / 0.447 / 0.880 |
+
+- Walking, sprinting, jumping, landing, foliage and equipped footwear exercised layered audio. Command-triggered hostile, neutral and player step events selected stone, wood and grass. Silent mobs and remote gait detection remain limited.
+- A 37-step resource test mapped stone to a custom sound in a temporary resource pack. Native playback started the custom event for player and hostile steps. Clearing the mapping and pressing F3 + T restored the bundled stone profile in the same world.
+- The voice and sound menus opened in-game. Synthetic samples checked spatial filtering, non-positional exclusion, queue clearing and zero direct gain on the reflection signal. No live call, physical microphone test or multiplayer session was performed.
+
+The independently rebuilt Windows ZIP passed its runtime and library checksum checks. It completed a 42-step game script covering the bell, wall, entity steps, walking, cavern and voice menu. The mod source and resources embedded in the ZIP match all 1,300 files in the public launcher archive.
+
+No performance tests were run. Linux, macOS and Android gameplay remain unverified.
+
 # Desktop 2.0.1
 
 On Windows x64 with Horizon 66610a2, the bundle passed 321 tests and the voice engine passed 36. Both the final launcher package and the independently rebuilt Windows ZIP completed a 104-step isolated game script with 20 captures each. Checks included opening the compact voice UI, changing sliders and activation mode, key assignment, audio menus and closing the menu. Group UI checks used simulated data in a separate development build. Live voice and multiplayer quality remain unverified.

@@ -11,11 +11,27 @@ pub fn apply(
     files: &mut BTreeMap<String, Resource>,
     removed: &mut BTreeSet<String>,
 ) {
+    let mut layers = Vec::new();
+    let config="assets/presencefootsteps/config/";
+    let mut remaining=4u64<<20;
+    for path in src.list(config).into_iter().take(512) {
+        let Some(name)=path.strip_prefix(config) else {continue};
+        if !(matches!(name,"blockmap.json"|"primitivemap.json"|"acoustics.json") ||
+            (name.starts_with("acoustics/") && name.ends_with(".json"))){continue}
+        if let Ok(bytes)=src.read_limited(&path,remaining.min(1<<20)){
+            remaining=remaining.saturating_sub(bytes.len() as u64);
+            layers.push((name.to_owned(),bytes.to_vec()));
+        }
+    }
+    if !layers.is_empty() && let Ok(bytes)=src.read_limited("assets/presencefootsteps/sounds.json",1<<20) {
+        layers.push(("sounds.json".to_owned(),bytes.to_vec()));
+    }
+    let install_steps=sodium_options::acoustics::prepare_pack(layers);
     let (emf, etf) = (enabled("emf"), enabled("etf"));
     let block_heads = src.contains("assets/chat_heads/disable");
     let mut dynamic = sodium_rules::Rules::default();
     if !emf && !etf {
-        sodium_options::stage_entity_rules(block_heads, move || dynamic.install());
+        sodium_options::stage_entity_rules(block_heads, move || {dynamic.install();install_steps();});
         return;
     }
     let mut budget = 64_u64 << 20;
@@ -223,7 +239,7 @@ pub fn apply(
         }
         family_aliases(src, files, removed, &mut budget);
     }
-    sodium_options::stage_entity_rules(block_heads, move || dynamic.install());
+    sodium_options::stage_entity_rules(block_heads, move || {dynamic.install();install_steps();});
 }
 // Resolve names against the staged CEM files, using Horizon's native priority.
 // EMF 3.3 uses temperate_* for adult main layers and shared baby fallbacks.

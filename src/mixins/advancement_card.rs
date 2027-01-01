@@ -5,6 +5,7 @@ fn advancement_card(
 ) -> std::ops::ControlFlow<()> {
     use sodium_options::features::{enabled, number};
     let t = &game.adv.toasts[index];
+    if t.is_recipe() { crate::game::ui_motion::TOAST_START.set(batch.vertices.len()); }
     if !enabled("fancy_toasts") || t.is_recipe() {
         return std::ops::ControlFlow::Continue(());
     }

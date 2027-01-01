@@ -314,7 +314,7 @@ impl Preview {
                                 0.09 * (t * 440. * std::f32::consts::TAU).sin() * (1. - t / 0.24)
                             })
                             .collect();
-                        mixer.lock().unwrap().push(1, crate::mix::Frame { pcm, gain: [1., 1.] });
+                        mixer.lock().unwrap().push(1, crate::mix::Frame { positional:false, pcm, gain: [1., 1.] });
                     }
                     mixer.lock().unwrap().end(1);
                     for _ in 0..40 {
@@ -347,7 +347,7 @@ impl Preview {
                     drop(q);
                     let power = pcm.iter().map(|x| x * x).sum::<f32>() / 960.;
                     db.store((10. * power.log10()).max(-127.).to_bits(), Ordering::Relaxed);
-                    mixer.lock().unwrap().push(1, crate::mix::Frame { pcm, gain: [0.5, 0.5] });
+                    mixer.lock().unwrap().push(1, crate::mix::Frame { positional:false, pcm, gain: [0.5, 0.5] });
                 }
             })
             .ok();

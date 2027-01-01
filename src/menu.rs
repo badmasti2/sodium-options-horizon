@@ -908,6 +908,8 @@ impl Menu {
                 let name = match group.sprite {
                     "sodium" => "minecraft:sea_lantern",
                     "jei" => "minecraft:crafting_table",
+                    "sound_physics" => "minecraft:note_block",
+                    "presence_footsteps" => "minecraft:leather_boots",
                     "armor" => "minecraft:diamond_chestplate",
                     "capes" => "minecraft:elytra",
                     "leaves" => "minecraft:oak_leaves",
@@ -1156,7 +1158,22 @@ impl Menu {
                 GROUPS[self.group].light,
                 false,
             );
-            self.rows(d, p, Rect(x, y + 24., width, height - 24.));
+            let group = &GROUPS[self.group];
+            let mut offset = 24.;
+            // The standalone configuration screen omits the usual video sidebar.
+            if matches!(group.switch, "m.sound_physics" | "m.presence_footsteps") {
+                let count = group.tabs.len() as f32;
+                let tab_width = (width - 4. * (count - 1.)) / count;
+                for (index, &(label, _)) in group.tabs.iter().enumerate() {
+                    let rect = Rect(x + index as f32 * (tab_width + 4.), y + offset, tab_width, 20.);
+                    self.button(d, p, rect, label, Action::Tab(self.group, index), true);
+                    if index == self.tab {
+                        fill(d, Rect(rect.0, rect.1 + 19., rect.2, 1.), group.accent);
+                    }
+                }
+                offset += 24.;
+            }
+            self.rows(d, p, Rect(x, y + offset, width, (height - offset).max(1.)));
         } else {
             let rail = self.sidebar(d, p, Rect(x, y, width, height));
             self.rows(d, p, Rect(x + rail, y, width - rail, height));

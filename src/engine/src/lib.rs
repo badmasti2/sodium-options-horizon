@@ -316,6 +316,13 @@ pub fn mic_queue() -> Arc<MicQueue> {
     voice().mic.clone()
 }
 
+pub fn room_route() -> Option<(String,bool)> {
+    let v=voice();
+    if v.settings.disabled || v.settings.volume==0 || v.session.as_ref()?.secret.is_none()
+        || *v.shared.status.lock().unwrap()!=Status::Connected {return None}
+    Some((v.preferences.devices[1].clone(), !v.settings.muted))
+}
+
 pub fn mixer() -> Arc<Mutex<Mixer>> {
     voice().mixer.clone()
 }

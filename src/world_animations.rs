@@ -47,7 +47,7 @@ thread_local! {
 }
 
 fn swing(game: &Game<'_>, pos: [i32; 3], old: BlockStateId, new: BlockStateId) -> Option<Swing> {
-    let registry = game.pack.assets.registry;
+    let registry = &game.pack.assets.registry;
     let before = registry.state(old)?;
     let state = registry.state(new)?;
     if old == new {

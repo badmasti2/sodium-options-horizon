@@ -12,7 +12,7 @@ The mobile package uses [horizon-native-abi](https://github.com/Rayan-XOO/horizo
 
 ## Native code and build inputs
 
-- [Horizon 66610a2](https://github.com/horizon-rust/horizon/tree/66610a21ef0f07dd79a9c333f58d96a10c3b4186) by Ludovic Marie and contributors uses LGPL-3.0-or-later. Horizon Launcher provides the runtime, compiler and SDK. See [Build from source](BUILD.md).
+- [Horizon 0632bb9](https://github.com/horizon-rust/horizon/tree/0632bb989214233e82dcd837950a521c15d97d02) by Ludovic Marie and contributors uses LGPL-3.0-or-later. Horizon Launcher provides the runtime, compiler and SDK. See [Build from source](BUILD.md).
 - [AppleSkin for Horizon 0.2.1](https://github.com/Jorungandr/horizon-rust-mods/tree/main/native/appleskin) by Jorungandr was adapted for the settings menu, HUD and tooltip hooks. The MIT notice, the original [AppleSkin](https://github.com/squeek502/AppleSkin) credits and The Unlicense for the saturation artwork are in [LICENSE](../LICENSE).
 - The default archive contains no Java mod executables, game client, prepared game resources or shader packs.
 
@@ -79,9 +79,17 @@ The Java projects below are references for the Rust integrations. BetterF3 modul
 | [Sodium Dynamic Lights](https://github.com/txnimc/SodiumDynamicLights/tree/e8fac07765da4273c25c16bd508b09bbe90550cc) | txnimc | MIT |
 | [Status Effect Bars](https://github.com/A5b84/status-effect-bars/tree/c67ecb869a4c575137d2087cf7be4db92ec964a3) | A5b84 | LGPL-3.0 |
 
-## Desktop 2.0.1
+## Audio in 2.1.0
 
-The 2.0.1 distribution adapts the following projects. The source revisions, modification notices and upstream licence texts are in [LICENSE](../LICENSE). The MIT grant for this project applies to original work only. The source archive includes the modified libraries and scripts to rebuild the combined mod. The public voice panel and symbols are original pixel graphics. No Simple Voice Chat JAR textures are distributed.
+
+* [Sound Physics Remastered](https://github.com/henkelmax/sound-physics-remastered/tree/841bf2048716d6d0f06509d9f6e6f9b29c1b45c8) supplied behavioral and configuration references. Its GPL Java implementation is not bundled. [The existing Horizon port](https://github.com/Sparticle62ops/horizon-sound-physics-remastered/tree/0ac5363878b2b4163959d801db3da50bd1a83344) was reviewed for comparison. This mod connects an independent Rust implementation to the client’s own sound hooks.
+* [Presence Footsteps](https://github.com/Sollace/Presence-Footsteps/tree/30546ca055b1cbdae57659f74dcf66becca28a2a) supplied the behavior and settings reference. Mono effects and maps come from [Presence Footsteps Open Source](https://github.com/NGSpace/Presence-Footsteps-Open-Source/tree/14b61c446f7c807992466f8626e3e2aafd1aa9f9). The archive includes its MIT notice, copyright 2019 Mine Little Pony. The sound namespace, event aliases and material maps have been adapted for Horizon. Credit goes to Ha3, Sollace, NGSpace and contributors.
+
+The public package includes 455 mono effects and adapted profiles under the MIT notice reproduced in [LICENSE](../LICENSE). The original commercial-use-restricted Java audio collection is excluded.
+
+## Desktop 2.1.0
+
+The 2.1.0 distribution adapts the following projects. The source revisions, modification notices and upstream licence texts are in [LICENSE](../LICENSE). The MIT grant for this project applies to original work only. The source archive includes the modified libraries and scripts to rebuild the combined mod. The public voice panel and symbols are original pixel graphics. No Simple Voice Chat JAR textures are distributed.
 
 - [Freecam+ 2.0.1](https://github.com/umbx-dot/horizon-freecam/tree/f4509d8755ad3ee694928ac9325744e4711bce69)
 - [Bobby Horizon 0.1.6](https://github.com/zclut/bobby-horizon/tree/0bc925b9196f3269f76b3b42f911dac8b2dda2b4)

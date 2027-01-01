@@ -1,6 +1,6 @@
 # Missing Horizon APIs and integration workarounds
 
-Local engineering notes for **Sodium Options for Horizon 2.0.1**, covering the custom-client prototype, 1.0–1.3.4 and ongoing standalone work. Last reviewed 2027-01-01. The working target is desktop Horizon 26.4.1, revision `66610a21ef0f07dd79a9c333f58d96a10c3b4186`, Mod API 0.2, mixin processor `4b21053b491513f3991272cca1898e39889de06c`. This document is independent of the release channel and makes no claims about newer revisions.
+Local engineering notes for **Sodium Options for Horizon 2.1.0**, covering the custom-client prototype, 1.0–1.3.4 and ongoing standalone work. Last reviewed 2027-01-01. The 2.0.1 target was desktop Horizon 26.4.1, revision `66610a21ef0f07dd79a9c333f58d96a10c3b4186`, Mod API 0.2, mixin processor `4b21053b491513f3991272cca1898e39889de06c`. This document is independent of the release channel and makes no claims about newer revisions.
 
 ## Find a limitation
 
@@ -824,3 +824,58 @@ These are working call sites used by the standalone mod. Each file is in the pin
 | `flowing_beginn` | `crates/horizon-client/src/game/interface/perspective.rs:1682` | `player_cape_geometry` | `HEAD` | `src/flowing/beginn.rs` |
 | `flowing_umhang` | `crates/horizon-client/src/game/interface/perspective.rs:1682` | `player_cape_geometry` | `RETURN` | `src/flowing/umhang.rs` |
 | `capes_after_skin_upload` | `crates/horizon-client/src/game/network/remote/mod.rs:1470` | `update_remote_skins` | `RETURN` | `src/capes/after_skins.rs` |
+
+## Audio in 2.1.0
+
+Checked against desktop SDK `0632bb989214233e82dcd837950a521c15d97d02` on 1 January 2027. Earlier sections retain the revision numbers on which their limitations were observed.
+
+### Confirmed · Acoustic scene access
+
+**Affected** Sound Physics Remastered, Presence Footsteps
+
+* `crates/horizon-mod-vocab/src/hooks/sound_events.rs` dispatches `play_sound` and `play_sound_source` via `horizon_client_render::sound_engine::hooks`. The pre-play hook has a `LoopContext`, the requested `SoundPlay` and a mutable candidate. There is no live level, camera or block query there. The start notification arrives too late to cancel an event.
+* The controls mixin runs at `horizon_client::game::game_render_frame::Game::render_frame` in `crates/horizon-client/src/game/loop_split/game_render_frame.rs`. It retains immutable section handles around the player and a palette of registry names and face solidity. `src/acoustics.rs` reads those shared handles. No raw game pointer is retained and audio playback never calls back into the world while the scene lock is held.
+* The snapshot covers five sections per axis. Unloaded or out-of-range voxels contribute no occlusion. Partial blocks use an adjustable multiplier on their cell instead of exact collision-shape intersections. Listener position follows the player’s eyes. Freecam, third-person, teleports and dimension changes can differ from audio listener placement. Static material defaults cannot cover every resource pack. Pinned section handles may require copy-on-write on block changes. The frame function moved from its old index path in this update.
+* Suggested API — provide a read-only `AcousticScene` snapshot per sound tick, including active listener pose, fluid, source owner and entity category, bounded ray intersections by face and material, and a revision for invalidation. Expire it at world unload and report unknown cells distinctly.
+
+### Confirmed · Shared effects and channel lifetime
+
+**Affected** Sound Physics Remastered, Simple Voice Chat
+
+* `crates/horizon-mod-vocab/src/client/sound_effects.rs` exposes `SoundPlay.effects` with direct gain, low/high-pass cutoffs, three sends and a reverb low-pass. `crates/horizon-client-render/src/audio/reverb.rs` implements the three shared feedback-delay networks. `crates/horizon-client-render/src/sound_engine.rs` and `sound_engine/hooks.rs` handle playback, live changes and category updates.
+* The adapter uses per-source voxel occlusion with offset rays and exponential absorption. A listener-centred set of reflected rays feeds the native room, hall and cavern buses. Reflections and decaying echoes come from those buses. No extra dry copy is scheduled. Shared environments permit different send strengths but do not expose arbitrary per-source early reflection delays, impulse responses or the Java OpenAL effect slots. Very different rooms can share a tail. Horizon decides which channels refresh, and a live refresh cannot redirect an existing sample or replace its file.
+* UI, relative sounds, music and the voice category bypass the filter. Simple Voice Chat decodes incoming spatial voices separately. The playback adapter in `src/engine/src/net.rs::play` asks `src/acoustics.rs::proximity` for direct transmission and low-pass cutoff. A per-channel filter in `src/engine/src/mix.rs` processes the existing 48 kHz mono stream before panning. This is limited to remote entity and location voices. Group audio and self-monitoring bypass it. The decoder uses a non-blocking lock and skips filtering if a scene update is in progress. The wet-only PCM bridge and its restrictions are described below.
+* Suggested API — add bounded early-reflection taps with delay, direction, low-pass and gain, a listener environment preset with crossfade, and a documented refresh request for live positional channels. Supply an optional positional voice sink with the same privacy controls as voice chat.
+
+### Confirmed · Step origin and sound packs
+
+**Affected** Presence Footsteps
+
+* `crates/horizon-client/src/game/network/remote/tick.rs` invokes `Game::native_entity_footstep` for the predicted local step. `crates/horizon-client/src/game/native_hooks/entity_footstep.rs` carries the selected state and permits cancellation. Generic `SoundPlay` has no reliable entity id, limb, equipment, pose or gait for every server event. A custom mob can move silently or use a non-step event.
+* The adapter replaces local footsteps through the cancellable hook and handles standard player, neutral and hostile step events at playback. It chooses surfaces from block state, covering block, material maps and the original sound identifier. The source category and distance approximate ownership for generic sounds. A player standing inside another player can be misclassified. Local equipment is available. Remote armor, species-specific gait and silent remote entities cannot be inferred reliably. Layered events use the client clock and 50 ms delay units.
+* The packaged MIT sound pack maps identifiers to Horizon sounds. The bundled defaults are extended by the reload adapter below. Debug visualisers and the Java pack picker are absent.
+* Suggested API — supply a unified step, jump, land, swim and foliage event for every locally simulated or remote actor. Include the actor id, contact point, equipped footwear, speed, gait, source event and an atomic replace-with-layers result. Expose reload-time reads of merged custom pack resources, resolved tags and loaded sound availability.
+
+### Available · Visual ray diagnostics
+
+The mod uses `Hooks::submit_custom_geometry` and `WorldLine` to draw tested reflection paths and through-wall direct paths. These are bounded to nearby results, with 2,048 reflected segments and 128 direct paths retained for a short display window. Reflections are drawn from the listener-centred probes. The Java renderer can display more individual source paths. The displays default to off. No additional renderer API is required for these controls.
+
+## Desktop 2.1.0 follow-up · Native voice effects and footstep packs
+
+**Confirmed capability · Incoming and local voice reflections**
+
+`crates/horizon-mod-vocab/src/host/effects.rs` exposes `ClientHost::play_local_pcm` for short PCM clips. `crates/horizon-client-render/src/audio/fx.rs` uses the initial effects on the first buffer. This permits zero direct gain and nonzero reflection sends without doubling dry voice. The mod’s `src/engine/src/mix.rs` taps only positional playback frames after successful decoding, volume controls and per-channel filtering. `src/engine/src/net.rs` allows local echo on frames that reach the microphone transmit path. No new audio device, network transport, microphone input, recording file or additional server message is created.
+
+`src/acoustics.rs::voice_tick` drains bounded mono samples on the client thread. It requires matching game and voice output selections, an active voice session and enabled voice effects. The local path additionally requires **Hear yourself** and an unmuted microphone. Private group reception, monitoring previews and the direct microphone signal bypass the wet return. The mod drops pending samples when disabled or leaving the world. Local monitoring defaults off. Use headphones if enabling it.
+
+**Confirmed limitation · Streaming audio timing**
+
+A native PCM play is a finite clip. No public send-only continuous stream accepts timestamped buffers from the voice output callback. The mod batches at most five 20 ms frames per feed and uses the native voice volume and existing feedback-delay buses. At low tick rates, on device changes or under contention, wet signals can arrive late or frames can be discarded. Dry playback remains on the original voice device. Matching selection strings cannot detect every operating-system device alias or fallback. A native bounded streaming input with a resolved output-device ID, synchronized clock and separate wet sends would allow precise alignment and routing. Verification of an actual network call remains outstanding.
+
+**Confirmed capability · Merged pack resources**
+
+The resource overlay in `src/animation.rs::stage` already passes `horizon_assets::resource_source::ResourceSource` to `src/entity_packs.rs::apply`. The footstep adapter calls `list` and `read_limited` on that view. `src/acoustics.rs::prepare_pack` stages a new profile set and `src/lib.rs::EntityReload` publishes it only in the matching reload’s apply phase. Dropped candidates do not replace the current mappings. Resource identifiers, namespaces and examples are documented in `docs/SETTINGS.md`.
+
+**Confirmed limitation · Resource stacking**
+
+This adapter reads the winning resource per path, then overlays supported entries on bundled defaults. It cannot reproduce Java’s resource-by-resource merge order across several competing mapping files. Pack-specific tag expansions, arbitrary acoustic codecs and new gait rules remain incomplete. JSON files are bounded to 1 MiB each, up to 512 configuration paths and a 4 MiB configuration budget per reload. A typed ordered resource stack with resolved tag membership and a consistent event catalogue would let mods rebuild all mappings without a private resource-stage mixin. This is a limitation of the current integration. Whether every needed layer is available via an alternative SDK reader remains unconfirmed.

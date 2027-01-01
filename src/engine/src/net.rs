@@ -266,6 +266,7 @@ fn run(
 }
 
 struct Channel {
+    filter: crate::mix::DirectFilter,
     decoder: Decoder,
     last: i64,
     used: Instant,
@@ -278,7 +279,7 @@ fn play(s: Sound, own: u128, shared: &Shared, mixer: &Mutex<Mixer>, channels: &m
     let ch = match channels.entry(s.channel) {
         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
         std::collections::hash_map::Entry::Vacant(e) => match Decoder::new() {
-            Ok(decoder) => e.insert(Channel { decoder, last: -1, used: now }),
+            Ok(decoder) => e.insert(Channel { decoder, last: -1, used: now, filter: Default::default() }),
             Err(_) => return,
         },
     };
@@ -286,6 +287,7 @@ fn play(s: Sound, own: u128, shared: &Shared, mixer: &Mutex<Mixer>, channels: &m
     if s.data.is_empty() {
         // The sender stopped talking.
         ch.last = -1;
+        ch.filter = Default::default();
         ch.decoder.reset();
         mixer.lock().unwrap().end(s.channel);
         shared.talking.lock().unwrap().remove(&s.sender);
@@ -325,20 +327,25 @@ fn play(s: Sound, own: u128, shared: &Shared, mixer: &Mutex<Mixer>, channels: &m
         let v = c.volume * c.player_volumes.get(&s.sender).or_else(|| c.player_volumes.get(&0)).copied().unwrap_or(1.0);
         (v, *shared.listener.lock().unwrap())
     };
+    let mut position = None;
     let gain = match s.kind {
         SoundKind::Group => Some([1.0, 1.0]),
         SoundKind::Entity { .. } if s.sender == own => Some([1.0, 1.0]),
         SoundKind::Entity { distance, .. } => {
             let at = shared.players.lock().unwrap().get(&s.sender).copied();
+            position = at;
             at.and_then(|at| spatial(&listener, at, distance))
         }
-        SoundKind::Location { at, distance } => spatial(&listener, at, distance),
+        SoundKind::Location { at, distance } => { position = Some(at); spatial(&listener, at, distance) },
     };
     let Some(gain) = gain else { return };
+    let effects = position.and_then(|at| crate::mix::POSITIONAL_FILTER.get().and_then(|filter| filter(at)));
     let gain = gain.map(|g| g * volume);
     let mut m = mixer.lock().unwrap();
     for f in frames {
-        m.push(s.channel, Frame { pcm: f.iter().map(|&v| f32::from(v) / 32768.0).collect(), gain });
+        let mut pcm: Vec<f32> = f.iter().map(|&v| f32::from(v) / 32768.0).collect();
+        ch.filter.apply(&mut pcm, effects);
+        m.push(s.channel, Frame { pcm, gain, positional:position.is_some() });
     }
     drop(m);
     if gain.iter().any(|g| *g > 0.0) {
@@ -400,6 +407,7 @@ fn mic_loop(socket: &UdpSocket, link: &Link, shared: &Shared, mic: &MicQueue, st
         if talk {
             if let Ok(data) = encoder.encode(&pcm) {
                 send(&Out::Mic { data, sequence, whispering: c.whisper });
+                crate::mix::monitor_sent(&pcm);
                 sequence += 1;
                 sending = true;
             }

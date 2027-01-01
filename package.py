@@ -153,7 +153,7 @@ def package(icon_folder=None):
         if folder in {"minecraft", "sodium_options"}:
             continue
         files.update(p.relative_to(ROOT).as_posix() for p in
-                     (ROOT / "assets" / folder).rglob("*") if p.suffix in {".png", ".json", ".mcmeta"})
+                     (ROOT / "assets" / folder).rglob("*") if p.suffix in {".png", ".json", ".mcmeta", ".ogg"})
     native = manifest["native"]
     required = {"src/lib.rs"}
     required.update(m["helper"] for m in native["mixin"])

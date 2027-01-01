@@ -511,3 +511,5 @@ pub fn hotbar(game: &Game<'_>, batch: &mut HudBatch) {
         }
     }
 }
+
+std::thread_local! {pub static TOAST_START: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };}

@@ -1,25 +1,26 @@
-# Sodium Options for Horizon 2.0.1
+# Sodium Options for Horizon 2.1.0
 
-**Desktop release for Horizon 26.4.1 · nightly-2026-12-30-66610a2**
+Desktop release for Horizon `nightly-2027-01-01-0632bb9` and Minecraft Java Edition 26.4.1.
 
-Download **sodium_options.hmod** for Windows x64, Linux x86-64 or macOS (Intel and Apple Silicon). The optional Windows x64 ZIP contains precompiled libraries for an existing matching Horizon native runtime. The [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/tag/mobile-v2.0.1) runs separately and supports fewer features.
+**Sound Physics Remastered** adds material-dependent muffling, underwater filtering and room reflections. Positional Simple Voice Chat audio can use the same environment. **Hear yourself** is off by default and plays reflections only while transmitting. Use headphones if you enable it.
 
-## Changes since 1.3.4
+**Presence Footsteps** adds layered sounds for different surfaces, movement, footwear, foliage and audible entities. Resource packs can override supported mappings and add sound events.
 
-- Ten more integrations bring the total to 54. The additions are voice chat, Zoomify, Freecam, Bobby, a JEI-style recipe browser, Falling Leaves, Replay Studio, Armor HUD, Capes and Flowing Capes.
-- Press **V** with voice chat enabled to open its new menu. Configure microphone and speaker devices, volume, gain, activation and hotkeys. On compatible servers you can manage groups and individual player volumes.
-- Updates to connected textures, entity resource packs, grass transitions, HUD layouts and settings. The public archive includes original voice UI artwork and omits private Java textures.
+Both integrations are enabled by default. Open **Mods**, search for the name, then use the switch or the settings button. The bundle now contains 56 integrations.
 
-## Installation
+## Install
 
-1. Back up your saves and previous mod. Close the game. Use the matching Horizon version above.
-2. Place one copy of the unopened desktop archive in the instance’s `horizon-native-mods` folder. Enable `mod.sodium_options:true` in `horizon-mods.txt` without removing other entries.
-3. Review the native source before trusting it. Let the launcher build and select the mod. Confirm it lists `sodium_options 2.0.1` before opening a save. Stop if Horizon warns that a mod is missing.
+1. Close the game and back up the previous mod and saves. Prepare the matching game version in Horizon Launcher.
+2. Download **sodium_options.hmod** and verify it against **SHA256SUMS.txt**. Move any earlier copy out of your instance's `horizon-native-mods` folder. Put the new file there unopened.
+3. Ensure `mod.sodium_options:true` is in `horizon-mods.txt`. Review the code before approving native execution. Let the launcher compile it and select the resulting build.
+4. Confirm that the launcher lists `sodium_options 2.1.0`. Leave any world with a missing-mod warning closed.
 
-## Verification and limits
+The optional Windows x64 ZIP provides precompiled libraries for the matching native runtime. Follow its README in a fresh folder. The source ZIP includes the build scripts and notices. Android remains on its separate preview.
 
-Windows x64 passed focused in-game checks and 357 automated tests. Linux and macOS passed Rust compilation checks only and remain untested in-game. Live multiplayer voice has not been verified. Group screens require a compatible voice server. The voice engine lacks noise suppression, automatic gain control, automatic speech detection and recording. Reduced 3D audio uses stereo narrowing.
+## What to expect
 
-Integrations use Horizon’s available hooks. Replay Studio uses its own format, and the shader menu requires Horizon-compatible packs. This mod does not aim to increase FPS.
+Horizon supplies the audio filters and three shared reverb buses. Echo timing, custom resource stacking and entity gait detection differ from Java. Voice reflections use short clips. They can arrive late or drop out, and require matching game and voice output selections. Group reception bypasses these effects.
 
-[Build instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v2.0.1/docs/BUILD.md) · [Credits and licences](https://github.com/badmasti2/sodium-options-horizon/blob/v2.0.1/docs/LICENCES.md) · [Known limitations](https://github.com/badmasti2/sodium-options-horizon/blob/v2.0.1/MISSING_API.md)
+Windows x64 functional checks used isolated worlds. The test suite covered audio routing with synthetic voice samples. A live multiplayer call, physical microphone monitoring, Linux and macOS remain unverified for this release.
+
+[Settings and custom footsteps](https://github.com/badmasti2/sodium-options-horizon/blob/v2.1.0/docs/SETTINGS.md#audio) · [Verification](https://github.com/badmasti2/sodium-options-horizon/blob/v2.1.0/docs/VERIFICATION.md) · [Build instructions](https://github.com/badmasti2/sodium-options-horizon/blob/v2.1.0/docs/BUILD.md) · [Credits and licences](https://github.com/badmasti2/sodium-options-horizon/blob/v2.1.0/docs/LICENCES.md)

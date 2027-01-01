@@ -1,6 +1,6 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "2.0.1"
+version = "2.1.0"
 description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"
@@ -14,6 +14,7 @@ namespaces = [
     "freecam_plus",
     "jei_hzn",
     "replay_studio",
+    "presencefootsteps",
     "voicechat",
     "zoomify",
     "zoomify_yacl",
@@ -22,19 +23,19 @@ namespaces = [
 [native]
 http = true
 game = "26.4.1"
-horizon = "66610a21ef0f07dd79a9c333f58d96a10c3b4186"
+horizon = "0632bb989214233e82dcd837950a521c15d97d02"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
 id = "controls"
-target = "horizon_client::game::Game<'_>::render_frame"
+target = "horizon_client::game::game_render_frame::Game<'_>::render_frame"
 kind = "HEAD"
 helper = "src/mixins/controls.rs"
 bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
 
 [[native.mixin]]
 id = "menu_overlay"
-target = "horizon_client::game::Game<'_>::render_frame"
+target = "horizon_client::game::game_render_frame::Game<'_>::render_frame"
 kind = "AFTER_CALL"
 helper = "src/mixins/overlay.rs"
 selector = "self.render_with"
@@ -535,16 +536,14 @@ source = "src/debug_view.rs"
 
 [[native.mixin]]
 id = "recipe_position"
-target = "horizon_client::game::advancements::Game<'_>::draw_toasts"
-kind = "MODIFY_ARG"
+target = "horizon_client::game::advancements::Game<'_>::draw_toast"
+kind = "RETURN"
 helper = "src/mixins/recipe_position.rs"
-selector = "self.draw_toast"
-ordinal = 0
-require = 1
-argument = 2
 bindings = [
- { name = "y", ty = "f32", value = "$value" },
+ { name = "done", ty = "()", value = "$value" },
  { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+ { name = "index", ty = "usize", value = "index" },
 ]
 
 [[native.mixin]]
@@ -731,22 +730,19 @@ bindings = [
 
 [[native.mixin]]
 id = "blue_preview"
-target = "horizon_client::game::perspective::player_preview_quads_no_cull"
+target = "horizon_client::game::perspective::Game<'_>::draw_player_preview"
 kind = "WRAP_OPERATION"
 helper = "src/mixins/blue_preview.rs"
-selector = "horizon_client::fire_render::flames"
+selector = "player_preview_quads_no_cull"
 ordinal = 0
 require = 1
 bindings = [
- { name = "at", ty = "[f64;3]", value = "$arg0" },
- { name = "width", ty = "f32", value = "$arg1" },
- { name = "height", ty = "f32", value = "$arg2" },
- { name = "cam", ty = "glam::DVec3", value = "$arg3" },
- { name = "yaw", ty = "f32", value = "$arg4" },
- { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg5" },
- { name = "light", ty = "u8", value = "$arg6" },
- { name = "out", ty = "&mut Vec<horizon_client::mesher::Vertex>", value = "$arg7" },
- { name = "paint", ty = "impl FnOnce([f64;3], f32, f32, glam::DVec3, f32, &std::collections::HashMap<String, horizon_client::hud::Rect>, u8, &mut Vec<horizon_client::mesher::Vertex>) -> ()", value = "$operation" },
+ { name = "verts", ty = "Vec<horizon_client_render::render_geometry::Vertex>", value = "$arg0" },
+ { name = "gui", ty = "glam::Mat4", value = "$arg1" },
+ { name = "fire", ty = "Option<(f32, f32)>", value = "$arg2" },
+ { name = "sprites", ty = "&std::collections::HashMap<String, horizon_client::hud::Rect>", value = "$arg3" },
+ { name = "wings", ty = "&[std::ops::Range<usize>]", value = "$arg4" },
+ { name = "paint", ty = "impl FnOnce(Vec<horizon_client_render::render_geometry::Vertex>, glam::Mat4, Option<(f32, f32)>, &std::collections::HashMap<String, horizon_client::hud::Rect>, &[std::ops::Range<usize>]) -> Vec<(f32, [[f32; 3]; 4], [[f32; 2]; 4], u32, Option<u32>)>", value = "$operation" },
 ]
 
 [[native.mixin]]
@@ -877,7 +873,7 @@ bindings = [
 
 [[native.mixin]]
 id = "cave_visibility"
-target = "horizon_client::game::Game<'_>::start_scene_occlusion"
+target = "horizon_client::game::game_render_scene::Game<'_>::start_scene_occlusion"
 kind = "HEAD"
 helper = "src/mixins/cave_visibility.rs"
 cancellable = true

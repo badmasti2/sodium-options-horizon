@@ -8,6 +8,22 @@ pub fn details(id: &str) -> [&'static str; 6] {
             "https://github.com/Sparticle62ops/horizon-capes/tree/2f965ee987008d1953f2a72b8b77ffc30c410200",
             "",
         ],
+        "sound_physics" => [
+            "henkelmax, Sonic Ether",
+            "Independent implementation",
+            "https://modrinth.com/mod/sound-physics-remastered",
+            "https://github.com/henkelmax/sound-physics-remastered/issues",
+            "https://github.com/henkelmax/sound-physics-remastered",
+            "",
+        ],
+        "presence_footsteps" => [
+            "Ha3, Sollace, NGSpace",
+            "MIT sound pack",
+            "https://modrinth.com/mod/presence-footsteps",
+            "https://github.com/NGSpace/Presence-Footsteps-Open-Source/issues",
+            "https://github.com/NGSpace/Presence-Footsteps-Open-Source",
+            "",
+        ],
         "armor" => [
             "uku3lig, sparticle",
             "MIT",

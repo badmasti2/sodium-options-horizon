@@ -6,7 +6,7 @@ $base = Join-Path $LauncherHome "versions/$($manifest.base)"
 $runtime = Join-Path $LauncherHome "native/prebuilt/$($manifest.horizon)-$($manifest.rust_target)/runtime"
 $rust = Join-Path $LauncherHome "rust/$($manifest.rust)-$($manifest.rust_target)"
 $paths = @("$runtime/bin", "$runtime/deps", "$rust/bin", "$rust/mingw64/bin", $base)
-$paths += @(Get-ChildItem -LiteralPath "$LauncherHome/versions" -Directory -Filter 'native-66610a2-*' |
+$paths += @(Get-ChildItem -LiteralPath "$LauncherHome/versions" -Directory -Filter 'native-0632bb9-*' |
     Select-Object -ExpandProperty FullName)
 $client = Join-Path $PSScriptRoot 'client'
 if (Test-Path -LiteralPath $client) { throw 'Use a fresh extraction. The client directory already exists.' }

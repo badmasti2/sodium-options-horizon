@@ -4,6 +4,77 @@ fn head(game: &mut Game<'_>) {
     use horizon_client::options_ui::{Event, Page};
     crate::game::sodium_quit::poll(game);
     crate::game::atlas_bridge::frame(game);
+    // Keep immutable section handles only. The audio hook has no Game borrow.
+    if (sodium_options::features::enabled("sound_physics")
+        || sodium_options::features::enabled("presence_footsteps"))
+        && let Some(player) = game.player.as_ref()
+    {
+        use sodium_options::acoustics;
+        std::thread_local! {static LAST_SOUND_TICK: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };}
+        let tick = game.world.game_time as i64;
+        if LAST_SOUND_TICK.replace(Some(tick)) != Some(tick) || acoustics::needs_states() {
+            if acoustics::needs_states() {
+                acoustics::states(
+                    game.res
+                        .facts()
+                        .states
+                        .iter()
+                        .map(|s| {
+                            (
+                                s.name.to_string(),
+                                acoustics::material(
+                                    &s.name,
+                                    &s.sounds.step,
+                                    s.sturdy_full & 63 == 63,
+                                ),
+                            )
+                        })
+                        .collect(),
+                );
+            }
+            let pos = player.position;
+            let feet = [pos.x, pos.y, pos.z];
+            let eye = [
+                pos.x,
+                pos.y + f64::from(player.dimensions.eye_height),
+                pos.z,
+            ];
+            let [bx, by, bz] = eye.map(|x| (x.floor() as i32 >> 4) - 2);
+            let air = game.world.air.0;
+            let mut sections = Vec::with_capacity(125);
+            for cz in bz..bz + 5 {
+                for cx in bx..bx + 5 {
+                    let chunk = game.world.chunks.get(&(cx, cz));
+                    for cy in by..by + 5 {
+                        sections.push(
+                            chunk
+                                .and_then(|c| c.sections.get((cy - (c.min_y() >> 4)) as usize))
+                                .cloned(),
+                        );
+                    }
+                }
+            }
+            acoustics::snapshot(
+                eye,
+                feet,
+                player.sprinting,
+                player.ground.on_ground,
+                player.flying,
+                Box::new(move |[x, y, z]| {
+                    let (cx, cy, cz) = ((x >> 4) - bx, (y >> 4) - by, (z >> 4) - bz);
+                    if !(0..5).contains(&cx) || !(0..5).contains(&cy) || !(0..5).contains(&cz) {
+                        return air;
+                    }
+                    sections[(cz * 25 + cx * 5 + cy) as usize]
+                        .as_ref()
+                        .map_or(air, |s| {
+                            s.get((((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize)
+                        })
+                }),
+            );
+        }
+    }
+
     crate::game::sodium_capes::frame(game);
     sodium_options::soul::set_player(game.own_entity_id());
     crate::game::ui_motion::move_list(game);
@@ -20,8 +91,10 @@ fn head(game: &mut Game<'_>) {
     {
         game.streaming.better_grass_mode = horizon_optifine::better_grass::Mode::Fancy;
     }
-    sodium_options::grass::set_fancy(matches!(game.settings.better_grass,
-        horizon_optifine::better_grass::Mode::Fancy | horizon_optifine::better_grass::Mode::Auto));
+    sodium_options::grass::set_fancy(matches!(
+        game.settings.better_grass,
+        horizon_optifine::better_grass::Mode::Fancy | horizon_optifine::better_grass::Mode::Auto
+    ));
     if game.screen != Screen::Options
         && game.title.is_some()
         && let Some(id) = sodium_options::take_title_click()
@@ -129,8 +202,11 @@ fn head(game: &mut Game<'_>) {
                 return;
             }
         }
-        sodium_options::grass::set_fancy(matches!(next.better_grass,
-            horizon_optifine::better_grass::Mode::Fancy | horizon_optifine::better_grass::Mode::Auto));
+        sodium_options::grass::set_fancy(matches!(
+            next.better_grass,
+            horizon_optifine::better_grass::Mode::Fancy
+                | horizon_optifine::better_grass::Mode::Auto
+        ));
         game.settings = next;
         if game.handle_option_events(vec![Event::Changed]).is_err() {
             sodium_options::rejected("display");

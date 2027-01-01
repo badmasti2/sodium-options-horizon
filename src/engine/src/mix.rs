@@ -14,6 +14,7 @@ const MAX_QUEUED: usize = 16;
 pub struct Frame {
     pub pcm: Vec<f32>,
     pub gain: [f32; 2],
+    pub positional: bool,
 }
 
 #[derive(Default)]
@@ -59,6 +60,7 @@ impl Mixer {
     /// Mixes the next 20 ms of every voice that is ready.
     fn render(&mut self) {
         let mut block = vec![[0f32; 2]; FRAME];
+        let mut wet:Option<[f32; FRAME]>=None;
         self.voices.retain(|_, v| {
             if !v.playing && (v.frames.len() >= PREBUFFER || (v.ended && !v.frames.is_empty())) {
                 v.playing = true;
@@ -66,6 +68,11 @@ impl Mixer {
             if v.playing {
                 match v.frames.pop_front() {
                     Some(f) => {
+                        if f.positional && ROUTE.load(Relaxed)&1!=0 {
+                            let amp=0.5*(f.gain[0]+f.gain[1]);
+                            let samples=wet.get_or_insert([0.;FRAME]);
+                            for (out,s) in samples.iter_mut().zip(&f.pcm){*out+=*s*amp;}
+                        }
                         for (o, s) in block.iter_mut().zip(&f.pcm) {
                             o[0] += s * f.gain[0];
                             o[1] += s * f.gain[1];
@@ -77,6 +84,9 @@ impl Mixer {
             }
             !(v.ended && v.frames.is_empty())
         });
+        if let Some(frames)=wet{
+            send_wet(false,frames.into_iter().map(|s|(soft_clip(s)*32767.) as i16));
+        }
         self.out.extend(block.into_iter().map(|[l, r]| [soft_clip(l), soft_clip(r)]));
     }
 
@@ -173,7 +183,7 @@ mod tests {
     use super::*;
 
     fn frame(v: f32) -> Frame {
-        Frame { pcm: vec![v; FRAME], gain: [1.0, 1.0] }
+        Frame { pcm: vec![v; FRAME], gain: [1.0, 1.0], positional:false }
     }
 
     #[test]
@@ -220,4 +230,61 @@ mod tests {
         }
         assert!((out.len() as i64 - 48_000).abs() <= 2, "{}", out.len());
     }
+}
+
+/// Optional positional filter supplied by the hosting mod. Never applied to
+/// microphone input, private groups or the player's own monitoring stream.
+pub static POSITIONAL_FILTER: std::sync::OnceLock<fn([f64;3])->Option<(f32,f32)>> = std::sync::OnceLock::new();
+
+#[derive(Default)]
+pub struct DirectFilter {
+    previous: Option<f32>,
+}
+
+impl DirectFilter {
+    pub fn apply(&mut self, pcm:&mut [f32], effects:Option<(f32,f32)>) {
+        let Some((gain,cutoff))=effects else {self.previous=None;return};
+        // The decoder emits mono samples at 48 kHz. Retain the filter state across packets.
+        let a=1.0-(-std::f32::consts::TAU * cutoff.clamp(20.,20000.) / 48000.).exp();
+        let mut prev=self.previous.unwrap_or_default();
+        for sample in pcm {
+            prev+=a*(*sample-prev);
+            *sample=prev*gain.clamp(0.,1.);
+        }
+        self.previous=Some(prev);
+    }
+}
+
+// Only the wet send crosses from voice playback to the game mixer. Never
+// enqueue untransmitted microphone samples or let the buffer grow on pause.
+#[derive(Default)]
+struct Sends {
+    remote: VecDeque<i16>,
+    own: VecDeque<i16>,
+}
+static SENDS: std::sync::LazyLock<std::sync::Mutex<Sends>> = std::sync::LazyLock::new(Default::default);
+static ROUTE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+use std::sync::atomic::Ordering::Relaxed;
+const SEND_LIMIT:usize=FRAME*5;
+
+pub fn take_sends(active:bool, monitor:bool)->[Vec<i16>;2]{
+    let flags=if active {1 | (u8::from(monitor)<<1)}else{0};
+    if flags==0 && ROUTE.load(Relaxed)==0 {return Default::default()}
+    let mut sends=SENDS.lock().unwrap_or_else(|e|e.into_inner());
+    ROUTE.store(flags,Relaxed);
+    if !active {sends.remote.clear();}
+    if !active || !monitor {sends.own.clear();}
+    [sends.remote.drain(..).collect(),sends.own.drain(..).collect()]
+}
+fn send_wet(own:bool, samples:impl Iterator<Item=i16>){
+    let bit=if own{2}else{1};
+    if ROUTE.load(Relaxed)&bit==0{return}
+    let Ok(mut sends)=SENDS.try_lock() else{return};
+    if ROUTE.load(Relaxed)&bit==0{return}
+    let queue=if own{&mut sends.own}else{&mut sends.remote};
+    queue.extend(samples.take(FRAME));
+    queue.drain(..queue.len().saturating_sub(SEND_LIMIT));
+}
+pub(super) fn monitor_sent(samples:&[i16]){
+    send_wet(true,samples.iter().copied());
 }

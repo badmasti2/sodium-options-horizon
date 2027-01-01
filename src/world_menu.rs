@@ -126,7 +126,15 @@ impl Worlds {
                 Dialog::Info(message) => ("World Management".to_owned(), message.clone(), None),
             };
             shadow(d, &title, Rect(0., y, w, 18.), WHITE);
-            shadow(d, &detail, Rect(0., y + 21., w, 16.), GREY);
+            let mut detail_y = y + 21.;
+            if let Some(Change::Move(key)) = &action
+                && let Some(folder) = key.strip_prefix("world:")
+            {
+                let label = crop(d, &format!("Folder: {folder}"), w - 18.);
+                shadow(d, &label, Rect(0., y + 16., w, 13.), GREY);
+                detail_y = y + 29.;
+            }
+            shadow(d, &detail, Rect(0., detail_y, w, 16.), GREY);
             if let Some(action) = action {
                 let side = if enabled("trash_flip") { 2. } else { -102. };
                 self.button(
@@ -261,12 +269,60 @@ pub fn key(key: &str) -> bool {
     })
 }
 
-thread_local! {static SAVING:std::cell::Cell<Option<std::time::Instant>>=const{std::cell::Cell::new(None)};}
-pub fn saving(value: bool) {
-    SAVING.set(value.then(std::time::Instant::now));
+thread_local! {
+    static SAVING: RefCell<Option<(std::time::Instant, String)>> = const { RefCell::new(None) };
+    static COMPLETED: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
 }
-pub fn indicator(d: &mut dyn DrawContext) {
-    if let Some(t) = SAVING.get()
+
+pub fn saving(name: String) {
+    SAVING.replace(Some((std::time::Instant::now(), name)));
+}
+
+fn elapsed(time: std::time::Duration) -> String {
+    let secs = time.as_secs_f64().round() as u64;
+    if secs < 60 {
+        format!("{secs}s")
+    } else {
+        format!("{}min {}s", secs / 60, secs % 60)
+    }
+}
+
+// A background thread stopping is not proof of a successful save. Only publish
+// completion after Horizon has joined the server and checked its error channel.
+pub fn finished(success: bool) {
+    if let Some((t, mut name)) = SAVING.take()
+        && success && enabled("fast_quit") && enabled("save_toast")
+    {
+        if enabled("save_timer") {
+            name.push_str(&format!(" ({})", elapsed(t.elapsed())));
+        }
+        COMPLETED.set(Some(name));
+    }
+}
+
+#[test]
+fn fast_quit_reports_a_finished_save_only() {
+    use std::time::Duration;
+    assert_eq!(elapsed(Duration::from_millis(1499)), "1s");
+    assert_eq!(elapsed(Duration::from_millis(59800)), "1min 0s");
+    assert_eq!(elapsed(Duration::from_secs(93)), "1min 33s");
+    saving("Test".into());
+    finished(false);
+    assert_eq!(COMPLETED.take(), None);
+    assert!(SAVING.take().is_none());
+}
+
+pub fn indicator(host: &dyn mod_api::ClientHost, d: &mut dyn DrawContext) {
+    if let Some(label) = COMPLETED.take()
+        && enabled("fast_quit") && enabled("save_toast")
+    {
+        use mod_api::{ModToast, Text};
+        let toast = ModToast::new(Text::literal("World Saved")).description(Text::literal(label));
+        if let Err(e) = host.add_toast(toast) {
+            eprintln!("FastQuit toast was declined: {e:?}");
+        }
+    }
+    if let Some(t) = SAVING.with_borrow(|s| s.as_ref().map(|(t,_)| *t))
         && enabled("save_notice")
     {
         let [w, h] = d.size();
@@ -292,7 +348,7 @@ pub fn indicator(d: &mut dyn DrawContext) {
         };
         let mut text = format!("Saving World{}", &"..."[..count]);
         if enabled("save_timer") {
-            text.push_str(&format!(" {}s", t.elapsed().as_secs()));
+            text.push_str(&format!(" {}", elapsed(t.elapsed())));
         }
         shadow(d, &text, b, WHITE);
     }

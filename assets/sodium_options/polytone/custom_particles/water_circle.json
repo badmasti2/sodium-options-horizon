@@ -4,5 +4,5 @@
   "render_type": "translucent",
   "random_sprite": false,
   "initializer": { "lifetime": "5 + floor(r.rand() * 3)", "size": "0.2 + r.rand() * 0.1" },
-  "ticker": { "alpha": "min(1, 1.5 - o.age / o.life)" }
+  "ticker": { "alpha": "o.custom * min(1, 1.5 - o.age / o.life)" }
 }

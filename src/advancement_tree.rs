@@ -111,7 +111,7 @@ fn details(g: &Game<'_>, b: &mut HudBatch, i: usize, at: Instant, accent: u32) {
         );
     }
     let mode = number("adv_details");
-    if mode < 2 {
+    if mode < 2 && (!enabled("adv_shift") || g.has_shift_down()) {
         let has = |r: &Vec<String>| r.iter().any(|id| g.adv.progress.has(&a.id, id));
         let criteria = a
             .requirements
@@ -122,7 +122,8 @@ fn details(g: &Game<'_>, b: &mut HudBatch, i: usize, at: Instant, accent: u32) {
         let page_size = ((b.height / 10.) as usize)
             .saturating_sub(lines.len() + 5)
             .clamp(1, 8);
-        let page = at.elapsed().as_secs() as usize / 3 % count.div_ceil(page_size).max(1);
+        let page = at.elapsed().as_secs() as usize / number("adv_rotation") as usize
+            % count.div_ceil(page_size).max(1);
         for r in criteria.into_iter().skip(page * page_size).take(page_size) {
             let done = has(r);
             let name = r
@@ -140,11 +141,16 @@ fn details(g: &Game<'_>, b: &mut HudBatch, i: usize, at: Instant, accent: u32) {
             if cut {
                 label.push_str("...");
             }
-            lines.push(Text::literal(label).with_style(&Style::color(if done {
-                0x81ea90
+            let mark = if done { 0x81ea90 } else { 0xc7c7c7 };
+            let (marker, caption) = label.split_at_checked(3).unwrap_or((&label, ""));
+            let mut line = Text::literal(marker).with_style(&Style::color(mark));
+            let name_color = if enabled("adv_colored") {
+                mark
             } else {
-                0xc7c7c7
-            })));
+                0xffffff
+            };
+            line.push(Text::literal(caption).with_style(&Style::color(name_color)));
+            lines.push(line);
         }
         if count > page_size {
             lines.push(Text::literal(format!(
@@ -398,6 +404,13 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                 b.clip_since(start, x, y - 14., (right - 4.).max(x), y);
             }
             b.text(a, &info, right, y - 12., 0xff303030, false);
+            if enabled("adv_show_coords") && hit(cursor, s.area) {
+                let grid_x = ((cursor.0 - x - sx) / z).floor() as i32;
+                let grid_y = ((cursor.1 - y - sy) / z).floor() as i32;
+                let label = format!("{grid_x},{grid_y}");
+                let left = cursor.0.min((x + width - a.font.width(&label) - 2.).max(x));
+                b.text(a, &label, left, (cursor.1 - 12.).max(y), 0xffffffff, true);
+            }
         } else {
             let label = Text::translate("advancements.empty", &[]);
             b.text_styled(

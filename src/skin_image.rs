@@ -1,9 +1,6 @@
 // Built-in textures never visit the profile downloader. Supply its existing
 // pixel cache from the active resource pack before Horizon extrudes a model.
-fn ensure(game: &crate::game::Game<'_>, location: &str) {
-    if !game.settings.extras.three_d_skin_layers {
-        return;
-    }
+fn ensure(game: &crate::game::Game<'_>, location: &str, cache: &str) {
     let Some(name) = location
         .strip_prefix("entity/player/wide/")
         .or_else(|| location.strip_prefix("entity/player/slim/"))
@@ -13,7 +10,7 @@ fn ensure(game: &crate::game::Game<'_>, location: &str) {
     if name.is_empty() || !name.bytes().all(|c| c.is_ascii_lowercase() || c == b'_') {
         return;
     }
-    if game.skin_downloads.borrow().image(location).is_some() {
+    if game.skin_downloads.borrow().image(cache).is_some() {
         return;
     }
     let path = format!("assets/minecraft/textures/{location}.png");
@@ -28,11 +25,11 @@ fn ensure(game: &crate::game::Game<'_>, location: &str) {
     {
         game.skin_downloads
             .borrow_mut()
-            .remember_image(location, &rgba);
+            .remember_image(cache, &rgba);
     }
 }
 
-// Fit the cached extrusion to the original outer cube. In ee172b7 each
+// Fit the extrusion about the original outer cube. On 66610a2 each
 // cap is followed by its constant-UV side faces. The two V edges on
 // this nightly can be on the opposite side of their cap.
 fn fit(
@@ -40,10 +37,12 @@ fn fit(
     original: &horizon_client::mobs::Part,
     depth: f32,
     mask: u8,
+    slim: bool,
+    sizes: [i32; 3],
 ) -> horizon_client::mobs::Part {
     use glam::Vec3;
     use horizon_client::mobs::{LIMBS, Part, skin_layers::OUTER_PARTS};
-    fn adjust(part: &mut Part, original: &Part, depth: f32, mask: u8) {
+    fn adjust(part: &mut Part, original: &Part, depth: f32, mask: u8, slim: bool, sizes: [i32; 3]) {
         let name = part.name.as_str();
         let layer = LIMBS
             .iter()
@@ -54,11 +53,19 @@ fn fit(
                 part.polygons.clone_from(&original.polygons);
                 return;
             }
+            let pos = |v: &[f32; 5]| Vec3::new(v[0], v[1], v[2]);
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            for v in original.polygons.iter().flat_map(|face| &face.vertices) {
+                lo = lo.min(pos(v));
+                hi = hi.max(pos(v));
+            }
+            let pivot = (lo + hi) * 0.5;
+            let scale = Vec3::from_array(sodium_options::features::voxel_scale(index, slim, sizes));
             let mut cap = Vec3::ZERO;
             let mut inset = Vec3::ZERO;
             for face in &mut part.polygons {
                 let normal = Vec3::from_array(face.normal);
-                let pos = |v: &[f32; 5]| Vec3::new(v[0], v[1], v[2]);
                 let center = (pos(&face.vertices[0]) + pos(&face.vertices[2])) * 0.5;
                 let mut edge = Vec3::ZERO;
                 if face.vertices[0][3..] != face.vertices[2][3..] {
@@ -71,16 +78,16 @@ fn fit(
                     }
                 }
                 for v in &mut face.vertices {
-                    let pt = pos(v) + edge - inset;
+                    let pt = pivot + (pos(v) + edge - inset - pivot) * scale;
                     v[..3].copy_from_slice(&pt.to_array());
                 }
             }
         }
         for (child, base) in part.children.iter_mut().zip(&original.children) {
-            adjust(child, base, depth, mask);
+            adjust(child, base, depth, mask, slim, sizes);
         }
     }
-    adjust(&mut model, original, depth, mask);
+    adjust(&mut model, original, depth, mask, slim, sizes);
     model
 }
 
@@ -106,25 +113,39 @@ pub fn model<'a>(
     });
     let pct = sodium_options::features::number("skin_depth");
     let depth = skin_layers::DEPTH * pct as f32 / 100.;
-    let mut id = match arm {
-        None => skin.to_owned(),
-        Some(left) => format!("{skin}#sleeve{left}"),
+    use sodium_options::features::{SKIN_PACK, number};
+    use std::borrow::Cow;
+    // Downloaded skins already use content-based names. Pack skins reuse a
+    // location across reloads, so invalidate both their pixels and geometry.
+    let cache = if skin.starts_with("entity/player/") {
+        let revision = SKIN_PACK.load(std::sync::atomic::Ordering::Relaxed);
+        Cow::Owned(format!("{skin}#p{revision}"))
+    } else {
+        Cow::Borrowed(skin)
     };
-    if mask != 63 || pct != 100 {
-        use std::fmt::Write;
-        let _ = write!(id, "#layers{mask}.{pct}");
-    }
+    let sizes = if arm.is_some() {
+        [number("skin_hand"); 3]
+    } else {
+        [
+            number("skin_base"),
+            number("skin_width"),
+            number("skin_head"),
+        ]
+    };
+    let [x, w, h] = sizes;
+    let view = arm.map_or(0, |left| if left { 1 } else { 2 });
+    let id = format!("{cache}#layers{view}.{mask}.{pct}.{x}.{w}.{h}");
     let key = (id, slim);
     if let Some(model) = game.skin_3d.borrow_mut().get(&key) {
         return Some(model);
     }
     let part = base()?;
-    ensure(game, skin);
+    ensure(game, skin, &cache);
     let downloader = game.skin_downloads.borrow();
-    let pixels = downloader.image(skin)?;
+    let pixels = downloader.image(&cache)?;
     let model = std::sync::Arc::new(
         skin_layers::extrude(part, pixels, skin_layers::SIZE, depth)
-            .map(|m| fit(m, part, depth, mask))
+            .map(|m| fit(m, part, depth, mask, slim, sizes))
             .unwrap_or_else(|| part.clone()),
     );
     game.skin_3d.borrow_mut().insert(key, model.clone());

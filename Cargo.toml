@@ -1,8 +1,13 @@
 [package]
 name = "sodium-options"
-version = "1.3.4"
+version = "2.0.1"
 edition = "2024"
 publish = false
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+voicechat-engine = { path = "src/engine" }
+yacl = { package = "zoomify_yacl", path = "src/yacl" }
+glam = "=0.30.10"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"

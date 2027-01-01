@@ -142,7 +142,6 @@ fn spawn(engine: &mut ParticleEngine, name: &str, at: [f64; 3], color: u32) {
         }
         Motion::Feather | Motion::Solid => p.velocity[1] = -0.25,
         Motion::Still(_) => p.set_full_bright(enabled("visual_bright")),
-        _ => {}
     }
     p.scale(scale * number("visual_size") as f32 / 100.);
     p.lifetime = (lifetime * number("visual_life") / 100).max(1);
@@ -230,7 +229,15 @@ fn blocks(g: &mut Game<'_>, picks: &[AnimatePick], r: &mut LegacyRandom) {
 }
 
 fn water(g: &mut Game<'_>, r: &mut LegacyRandom, eye: [f64; 3]) {
-    if !enabled("circles") || !g.settings.horizon.weather || g.weather_levels(1.).0 <= 0.2 {
+    use sodium_options::features::number;
+    let density = number("water_density");
+    let radius = number("water_radius");
+    if !enabled("circles")
+        || radius == 0
+        || density == 0
+        || !g.settings.horizon.weather
+        || g.weather_levels(1.).0 <= 0.2
+    {
         return;
     }
     let world = &g.world;
@@ -243,8 +250,22 @@ fn water(g: &mut Game<'_>, r: &mut LegacyRandom, eye: [f64; 3]) {
     let snow = horizon_core::LevelKey::parse(g.dim.id())
         .ok()
         .and_then(horizon_world::level::client_tectonic_snow_start_offset_of);
-    for _ in 0..=5 + roll(r, 10) {
-        let (x, z) = (cx + roll(r, 16) - 8, cz + roll(r, 16) - 8);
+    let colored = enabled("water_colored");
+    let rate = number("visual_rate");
+    let scale = |key| f64::from(number(key)) / 100.;
+    let (size, life, alpha) = (
+        scale("visual_size"),
+        scale("visual_life"),
+        scale("visual_alpha"),
+    );
+    for _ in 0..=density / 2 + roll(r, density) {
+        if rate < 100 && roll(r, 100) >= rate {
+            continue;
+        }
+        let (x, z) = (
+            cx + roll(r, radius) - radius / 2,
+            cz + roll(r, radius) - radius / 2,
+        );
         let Some(chunk) = world.chunks.get(&(x >> 4, z >> 4)) else {
             continue;
         };
@@ -264,12 +285,22 @@ fn water(g: &mut Game<'_>, r: &mut LegacyRandom, eye: [f64; 3]) {
         use horizon_client::particles::{ParticleOptions, polytone::Seed};
         let mut circle = ParticleOptions::named("sodium_options:water_circle");
         let mut seed = Seed::default();
-        for (channel, shift) in [("red", 16), ("green", 8), ("blue", 0)] {
-            seed.fields.insert(
-                channel.into(),
-                f64::from((biome.water >> shift) & 255u32) / 255.,
-            );
+        if colored {
+            for (channel, shift) in [("red", 16), ("green", 8), ("blue", 0)] {
+                seed.fields.insert(
+                    channel.into(),
+                    f64::from((biome.water >> shift) & 255u32) / 255.,
+                );
+            }
         }
+        seed.fields
+            .insert("size".into(), size * (0.2 + f64::from(roll(r, 11)) / 100.));
+        seed.fields.insert(
+            "lifetime".into(),
+            (life * f64::from(5 + roll(r, 3))).max(1.),
+        );
+        seed.fields.insert("alpha".into(), alpha);
+        seed.fields.insert("custom".into(), alpha);
         circle.polytone_seed = Some(std::sync::Arc::new(seed));
         g.particles.add(
             &circle,

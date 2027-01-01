@@ -138,8 +138,9 @@ def package(icon_folder=None):
     cargo = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))
     if manifest["id"] != "sodium_options" or manifest["version"] != cargo["package"]["version"]:
         raise ValueError("Check the mod ID and package versions")
-    files = {"Cargo.toml", "horizon-mod.toml", "LICENSE",
-             "icon.png", "assets/sodium_options/lang/en_us.json"}
+    files = {"Cargo.lock", "Cargo.toml", "src/engine/Cargo.toml", "src/yacl/Cargo.toml", "horizon-mod.toml", "LICENSE",
+             "icon.png", "assets/sodium_options/lang/en_us.json", "assets/sodium_options/sounds.json",
+             "assets/sodium_options/sounds/armor_breaking.ogg"}
     files.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").rglob("*.rs"))
     files.update(p.relative_to(ROOT).as_posix() for p in
                  (ROOT / "assets/sodium_options/textures/gui/sprites").glob("*.png"))
@@ -148,6 +149,11 @@ def package(icon_folder=None):
                    "sodium_options/polytone/custom_particles"):
         files.update(p.relative_to(ROOT).as_posix() for p in
                      (ROOT / "assets" / folder).rglob("*") if p.suffix in {".png", ".json"})
+    for folder in manifest["namespaces"]:
+        if folder in {"minecraft", "sodium_options"}:
+            continue
+        files.update(p.relative_to(ROOT).as_posix() for p in
+                     (ROOT / "assets" / folder).rglob("*") if p.suffix in {".png", ".json", ".mcmeta"})
     native = manifest["native"]
     required = {"src/lib.rs"}
     required.update(m["helper"] for m in native["mixin"])

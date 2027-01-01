@@ -17,6 +17,7 @@ fn bar(
     x: i32,
     y: i32,
     inventory: bool,
+    size: [i32; 2],
 ) {
     let left = effect.duration;
     if left <= 0 || !effect.show_icon && !inventory {
@@ -37,51 +38,55 @@ fn bar(
         *slot = (slot.0, left, effect.amplifier, tick);
         slot.0
     });
-    if effect.ambient && enabled("bar_beacons") && peak - left < 90 {
+    use horizon_client_core::potions::{self, Category};
+    use sodium_options::{better_f3::PALETTE, features::number};
+    let max = number("bar_max_time");
+    if (effect.ambient && enabled("bar_beacons") && peak - left < number("bar_ambient"))
+        || (max > 0 && left > max * 20)
+    {
         return;
     }
-    let t = (left as f32 - g.clock.camera_fraction() as f32).max(0.) / peak.max(1) as f32;
-    let area = if inventory { 24. } else { 18. };
-    let width = (area * sodium_options::features::number("bar_width") as f32 / 100.).round();
-    let thickness = sodium_options::features::number("bar_height") as f32;
-    let top = if inventory { 3. } else { 2. };
-    let height = if inventory { 32. } else { 24. };
-    let y = y as f32
-        + if enabled("bar_bottom") {
-            height - top - thickness
-        } else {
-            top
-        };
-    let x = x as f32 + (area - width) * 0.5 + if inventory { 4. } else { 3. };
-    let color = if left <= 20 * sodium_options::features::number("bar_warn") {
+    let t = (left as f32 - g.clock.camera_fraction() as f32) / peak.max(1) as f32;
+    let rects = sodium_options::status::bars(inventory, size, t);
+    let palette = |key| PALETTE[number(key) as usize];
+    let color = if left <= 20 * number("bar_warn") {
         0xff5555
     } else if enabled("bar_color") {
-        horizon_client_core::potions::effect(effect.id).map_or(0xffffff, |d| d.shown_color())
+        potions::effect(effect.id).map_or(0xffffff, |d| match number("bar_mode") {
+            1 => {
+                if d.category == Category::Harmful {
+                    0xff5555
+                } else {
+                    0x5555ff
+                }
+            }
+            2 => palette(match d.category {
+                Category::Beneficial => "bar_good",
+                Category::Harmful => "bar_bad",
+                Category::Neutral => "bar_neutral",
+            }),
+            _ => d.shown_color(),
+        })
     } else {
         0xffffff
     };
-    let filled = (t * width).round().clamp(0., width);
-    let alpha = (sodium_options::features::number("bar_opacity") as u32 * 255 / 100) << 24;
-    let reverse = enabled("bar_reverse");
-    if filled > 0. {
-        draw.fill(
-            &g.gui.atlas,
-            if reverse { x + width - filled } else { x },
-            y,
-            filled,
-            thickness,
-            alpha | (color & 0xffffff),
-        );
-    }
-    if filled < width && enabled("bar_back") {
-        draw.fill(
-            &g.gui.atlas,
-            if reverse { x } else { x + filled },
-            y,
-            width - filled,
-            thickness,
-            0x80000000,
-        );
+    let alpha = (number("bar_opacity") as u32 * 255 / 100) << 24;
+    let track_alpha = (number("bar_track_alpha") as u32 * 255 + 50) / 100 << 24;
+    let colors = [
+        alpha | (color & 0xffffff),
+        track_alpha | palette("bar_track"),
+    ];
+    for (i, [dx, dy, w, h]) in rects.into_iter().enumerate() {
+        if w > 0 && h > 0 && (i == 0 || enabled("bar_back")) {
+            draw.fill(
+                &g.gui.atlas,
+                (x + dx) as f32,
+                (y + dy) as f32,
+                w as f32,
+                h as f32,
+                sodium_options::features::hud_abgr(colors[i]),
+            );
+        }
     }
 }
 
@@ -112,7 +117,7 @@ pub fn hud(g: &Game<'_>, draw: &mut HudBatch, commands: &[GuiDraw]) {
                 .iter()
                 .find(|e| e.id.split_once(':').unwrap_or(("minecraft", e.id)) == (ns, path))
             {
-                bar(g, draw, effect, *x - 3, *y - 3, false);
+                bar(g, draw, effect, *x - 3, *y - 3, false, [24, 24]);
             }
         }
     }
@@ -120,8 +125,23 @@ pub fn hud(g: &Game<'_>, draw: &mut HudBatch, commands: &[GuiDraw]) {
 
 pub fn inventory(g: &Game<'_>, draw: &mut HudBatch, panels: &[EffectPanel<'_>]) {
     if enabled("bar_inventory") {
-        for panel in panels {
-            bar(g, draw, panel.effect, panel.x, panel.y, true);
+        for (i, panel) in panels.iter().enumerate() {
+            let height = if i + 1 == panels.len() {
+                32
+            } else {
+                panel.spacing.min(32)
+            };
+            if height > 4 {
+                bar(
+                    g,
+                    draw,
+                    panel.effect,
+                    panel.x,
+                    panel.y,
+                    true,
+                    [panel.width, height],
+                );
+            }
         }
     }
 }

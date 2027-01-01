@@ -5,7 +5,7 @@ use super::{
 use crate::game::mount_menu::__Fnr_Bridge___horizon_mixins_sodium_options_stat_mob as _;
 use crate::game::stats::Stats;
 use sodium_options::{
-    features::enabled,
+    features::{enabled, hud_abgr},
     statistics::{self, Action, View},
 };
 use std::{
@@ -25,7 +25,7 @@ struct Row {
     display: String,
     group: &'static str,
     value: i64,
-    details: Vec<Text>,
+    amounts: Vec<i32>,
 }
 #[derive(Default)]
 struct Browser {
@@ -158,12 +158,23 @@ impl Browser {
                     group,
                     value: i64::from(n),
                     display: format(fmt, n),
-                    details: vec![],
+                    amounts: vec![],
                 });
             }
         } else {
             let items = v.tab == 1;
-            let ids = if items {
+            // Stored statistics are sparse. Only use the native nonzero list
+            // for the active filter, not for an empty or freshly created world.
+            let ids = if items && !v.active {
+                g.res
+                    .items()
+                    .items
+                    .keys()
+                    .map(|key| &**key)
+                    .filter(|key| *key != "minecraft:air")
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            } else if items {
                 item_rows(stats, |block| {
                     g.pack.assets.registry.default_state(block).map_or_else(
                         || "minecraft:air".into(),
@@ -180,6 +191,9 @@ impl Browser {
                             .filter(|(_, n)| **n > 0)
                             .map(|(id, _)| id.clone()),
                     );
+                }
+                if !v.active {
+                    set.extend(g.res.mob_types().keys().cloned());
                 }
                 set.into_iter().collect()
             };
@@ -209,13 +223,6 @@ impl Browser {
                 } else {
                     vec![stats.get("killed", &id), stats.get("killed_by", &id)]
                 };
-                let mut details = vec![Text::literal(name.clone())];
-                for (label, n) in keys.iter().zip(&amounts) {
-                    details.push(Text::literal(format!(
-                        "{label}: {}",
-                        format(Format::Default, *n)
-                    )));
-                }
                 let best = (0..amounts.len()).max_by_key(|&i| amounts[i]).unwrap_or(0);
                 let value = if v.metric == 0 {
                     amounts.iter().map(|&n| i64::from(n)).sum()
@@ -231,9 +238,13 @@ impl Browser {
                     id,
                     name,
                     display,
-                    group: keys[best],
+                    group: if amounts[best] == 0 {
+                        "Unused"
+                    } else {
+                        keys[best]
+                    },
                     value,
-                    details,
+                    amounts,
                 });
             }
         }
@@ -333,15 +344,15 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                     width,
                     20.,
                     if hover {
-                        0xff567681
+                        hud_abgr(0xff567681)
                     } else if on {
-                        0xde265254
+                        hud_abgr(0xde265254)
                     } else {
-                        0xc60e1217
+                        hud_abgr(0xc60e1217)
                     },
                 );
                 if on {
-                    b.fill(atlas, x, y + 18., width, 2., 0xff8ff3d6);
+                    b.fill(atlas, x, y + 18., width, 2., hud_abgr(0xff8ff3d6));
                 }
                 fitted(
                     g,
@@ -350,7 +361,7 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                     x + 3.,
                     y + 6.,
                     width - 6.,
-                    if on { 0xffb5ffec } else { 0xffeeeeee },
+                    if on { hud_abgr(0xffb5ffec) } else { 0xffeeeeee },
                     act != Action::Search,
                 );
             };
@@ -461,10 +472,10 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                     y,
                     rw - 2.,
                     stride - 2.,
-                    if hover { 0xbf324453 } else { 0x9e0a1018 },
+                    if hover { hud_abgr(0xbf324453) } else { hud_abgr(0x9e0a1018) },
                 );
                 if v.grouped {
-                    b.text(atlas, row.group, x + 4., y + stride - 12., 0xff96a5b8, true);
+                    b.text(atlas, row.group, x + 4., y + stride - 12., hud_abgr(0xff96a5b8), true);
                 }
                 if v.tab == 0 {
                     let amount = atlas.font.width(&row.display);
@@ -483,7 +494,7 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                         &row.display,
                         x + rw - amount - 7.,
                         y + 4.,
-                        0xffa9eed1,
+                        hud_abgr(0xffa9eed1),
                         true,
                     );
                 } else {
@@ -533,11 +544,11 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                         x + margin,
                         y + 12.,
                         rw - margin - 5.,
-                        0xffa9eed1,
+                        hud_abgr(0xffa9eed1),
                         false,
                     );
                     if hover {
-                        tip = Some(&row.details);
+                        tip = Some(row);
                     }
                 }
             }
@@ -569,11 +580,11 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
             fitted(
                 g,
                 b,
-                &format!("{} entries", s.rows.len()),
+                &format!("{} {}", s.rows.len(), if s.rows.len() == 1 { "entry" } else { "entries" }),
                 5.,
                 h - 21.,
                 side,
-                0xffb1b8bf,
+                hud_abgr(0xffb1b8bf),
                 true,
             );
             fitted(
@@ -583,14 +594,22 @@ pub fn draw(g: &mut Game<'_>, b: &mut HudBatch) {
                 w * 0.5 + 105.,
                 h - 21.,
                 side,
-                if s.error { 0xffff8075 } else { 0xffa9eed1 },
+                if s.error { hud_abgr(0xffff8075) } else { hud_abgr(0xffa9eed1) },
                 true,
             );
             g.draw_stats_footer(b, w, h);
             if enabled("stats_tips")
-                && let Some(lines) = tip
+                && let Some(row) = tip
             {
-                ui::tooltip(b, atlas, lines, cursor);
+                let mut lines = vec![Text::literal(row.name.clone())];
+                let keys = if v.tab == 1 { &ITEMS[..] } else { &MOBS[..] };
+                for (label, n) in keys.iter().zip(&row.amounts) {
+                    lines.push(Text::literal(format!(
+                        "{label}: {}",
+                        format(Format::Default, *n)
+                    )));
+                }
+                ui::tooltip(b, atlas, &lines, cursor);
             }
         })
     });

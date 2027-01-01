@@ -110,7 +110,7 @@ pub fn saturation_icons(saturation: f32) -> Vec<(usize, usize)> {
 /// Left edge and top edge of hunger icon `index`, zero being the rightmost.
 pub fn icon_origin(width: f32, height: f32, index: usize) -> [f32; 2] {
     [
-        width / 2.0 + BAR_RIGHT - ICON - STEP * index as f32,
+        (width / 2.0).floor() + BAR_RIGHT - ICON - STEP * index as f32,
         height - BAR_BOTTOM,
     ]
 }
@@ -152,7 +152,10 @@ pub fn parse_food(tag: &Tag) -> Option<FoodValue> {
         Some(Tag::Double(bits)) => f64::from_bits(*bits) as f32,
         _ => 0.0,
     };
-    Some(FoodValue { nutrition, saturation })
+    Some(FoodValue {
+        nutrition,
+        saturation,
+    })
 }
 
 /// One tooltip line per fact, already in the order they should appear.
@@ -218,4 +221,118 @@ mod tests {
         assert_eq!(lines[0].0, "Hunger +8");
         assert_eq!(lines[1].0, "Saturation +12.8");
     }
+}
+
+/// Estimate the health recovered as the server spends food. Process the
+/// exhaustion thresholds in batches, including fractional saturation.
+pub fn natural_healing(mut level: i32, mut saturation: f32, mut exhaustion: f32) -> f32 {
+    if !(18..=20).contains(&level) || !saturation.is_finite() || !exhaustion.is_finite() {
+        return 0.;
+    }
+    exhaustion = exhaustion.clamp(0., 40.);
+    saturation = saturation.clamp(0., level as f32);
+    let mut restored = 0.;
+    // At most 20 saturation drains, then three hunger drains.
+    for _ in 0..24 {
+        while exhaustion > 4. {
+            exhaustion -= 4.;
+            if saturation > 0. {
+                saturation = (saturation - 1.).max(0.);
+            } else {
+                level -= 1;
+            }
+        }
+        if level < 18 {
+            break;
+        }
+        let tick_cost = if level == 20 && saturation > f32::MIN_POSITIVE {
+            saturation.min(6.)
+        } else {
+            6.
+        };
+        let ticks = (f64::from(4.0_f32.next_up() - exhaustion) / f64::from(tick_cost)).ceil();
+        let cost = (f64::from(tick_cost) * ticks) as f32;
+        restored += cost / 6.;
+        exhaustion += cost;
+    }
+    restored
+}
+
+/// Read item effect data so a food component override also changes its preview.
+pub fn effects(tag: &Tag) -> (bool, f32) {
+    let Some(Tag::List(uses)) = tag.get("on_consume_effects") else {
+        return (false, 0.);
+    };
+    let mut hunger = false;
+    let mut regen = 0.;
+    for action in uses {
+        let Some(Tag::List(effects)) = action.get("effects") else {
+            continue;
+        };
+        for effect in effects {
+            let Some(Tag::String(id)) = effect.get("id") else {
+                continue;
+            };
+            let key = id.to_string_lossy();
+            match key.strip_prefix("minecraft:").unwrap_or(&key) {
+                "hunger" => hunger = true,
+                "regeneration" => {
+                    let Some(Tag::Int(duration)) = effect.get("duration") else {
+                        continue;
+                    };
+                    let amplifier = match effect.get("amplifier") {
+                        Some(Tag::Int(n)) => *n,
+                        Some(Tag::Byte(n)) => i32::from(*n),
+                        _ => 0,
+                    };
+                    regen += ((*duration).max(0) / (50 >> amplifier.clamp(0, 6)).max(1)) as f32;
+                }
+                _ => {}
+            }
+        }
+    }
+    (hunger, regen)
+}
+
+#[derive(Clone, Copy)]
+pub struct Preview {
+    pub food: FoodValue,
+    pub rotten: bool,
+    pub regen: f32,
+}
+
+impl Preview {
+    pub fn target(self, level: i32, sat: f32) -> (i32, f32) {
+        let next = level.saturating_add(self.food.nutrition).clamp(0, 20);
+        (next, (sat + self.food.saturation).clamp(0., next as f32))
+    }
+}
+
+pub fn pulse(tick: u64, max_alpha: i32) -> u32 {
+    let phase = (tick % 32) as f32 / 8.;
+    let brightness = (1.5 - (phase - 1.5).abs()).clamp(0., 1.);
+    ((brightness * max_alpha.clamp(0, 100) as f32 * 2.55).round() as u32) << 24
+}
+
+#[test]
+fn held_food_bounds_regen_and_flash() {
+    let snack = Preview {
+        food: FoodValue {
+            nutrition: 4,
+            saturation: 2.4,
+        },
+        rotten: false,
+        regen: 0.,
+    };
+    assert_eq!(snack.target(19, 19.), (20, 20.));
+    assert_eq!(snack.target(0, 0.), (4, 2.4));
+    assert_eq!(natural_healing(17, 10., 0.), 0.);
+    assert_eq!(natural_healing(18, 0., 0.), 1.);
+    assert_eq!(natural_healing(20, 0., 0.), 3.);
+    assert_eq!(natural_healing(20, f32::NAN, 1.), 0.);
+    assert!(natural_healing(20, 0.00000000001, 1.5).is_finite());
+    assert!(natural_healing(20, 10., 0.) > natural_healing(20, 1., 0.));
+    assert_eq!(pulse(24, 65), 0);
+    assert_eq!(pulse(10, 65), 166 << 24);
+    assert_eq!(pulse(42, 65), pulse(10, 65));
 }

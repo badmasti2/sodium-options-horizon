@@ -1,4 +1,4 @@
-use crate::features::enabled;
+use crate::features::{enabled, number};
 use mod_api::{
     ClientHost, ContainerMouseInput, ContainerMouseInputPreEvent, Flow, ItemStack, MenuClick,
     MenuRef, MenuSlotBacking,
@@ -44,6 +44,42 @@ fn side(player_menu: bool, backing: Option<MenuSlotBacking>) -> Option<bool> {
         Some(MenuSlotBacking::Player(i)) if i < 36 => Some(!player_menu || i < 9),
         Some(MenuSlotBacking::Player(_)) => None,
         _ => Some(false),
+    }
+}
+
+// Mouse Tweaks counts the opposite inventory's slots, so a split or
+// nonstandard layout can choose a direction without a hard-coded Y cutoff.
+fn other_above(h: &dyn ClientHost, m: MenuRef, slot: usize) -> bool {
+    let Some(boxes) = m.slot_boxes(h) else {
+        return false;
+    };
+    let Some(Some([_, y, _, _])) = boxes.get(slot) else {
+        return false;
+    };
+    let player = matches!(m.slot_backing(h, 0), Some(MenuSlotBacking::CraftResult));
+    let Some(ours) = side(player, m.slot_backing(h, slot)) else {
+        return false;
+    };
+    let mut balance = 0;
+    for (i, rect) in boxes.iter().enumerate() {
+        if let Some([_, top, _, _]) = rect
+            && side(player, m.slot_backing(h, i)) == Some(!ours)
+        {
+            balance += if top < y { 1 } else { -1 };
+        }
+    }
+    balance > 0
+}
+
+fn wheel_units(remainder: &mut f64, delta: f64, one: bool, count: i32) -> i32 {
+    if !delta.is_finite() || delta == 0. {
+        return 0;
+    }
+    if one {
+        *remainder = 0.;
+        delta.signum() as i32
+    } else {
+        (steps(remainder, delta) * count).clamp(-64, 64)
     }
 }
 
@@ -117,7 +153,10 @@ fn wheel(h: &mut dyn ClientHost, m: MenuRef, slot: usize, ticks: i32) {
             return;
         };
         let mut ops = Vec::new();
-        for from in (0..m.slot_count(h).unwrap_or_default()).rev() {
+        let slots = m.slot_count(h).unwrap_or_default();
+        let last_first = number("wheel_order") == 1;
+        for i in 0..slots {
+            let from = if last_first { slots - 1 - i } else { i };
             if side(player_menu, m.slot_backing(h, from)) != Some(!ours) {
                 continue;
             }
@@ -269,26 +308,31 @@ impl Gesture {
                 if self.button.is_some() || m.carried(h).flatten().is_some() {
                     return false;
                 }
-                if enabled("wheel_shift") && event.modifiers & 1 == 0 {
+                if (enabled("wheel_shift") && !shift_held(h, event.modifiers))
+                    || !delta.is_finite()
+                    || delta == 0.
+                {
                     return false;
                 }
-                let delta = if enabled("wheel_invert") {
-                    -delta
-                } else {
-                    delta
-                };
-                if !enabled(if delta < 0. {
+                let flip =
+                    enabled("wheel_invert") ^ (enabled("wheel_position") && other_above(h, m, i));
+                if !enabled(if (delta < 0.) ^ flip {
                     "wheel_push"
                 } else {
                     "wheel_pull"
                 }) {
                     return false;
                 }
-                let ticks = (steps(&mut self.wheel, delta)
-                    * crate::features::number("wheel_count"))
-                .clamp(-64, 64);
-                wheel(h, m, i, ticks);
-                ticks != 0
+                // Accumulate physical wheel events before choosing the transfer
+                // direction. An incomplete gesture must not also scroll the menu.
+                let ticks = wheel_units(
+                    &mut self.wheel,
+                    delta,
+                    number("wheel_scale") == 1,
+                    number("wheel_count"),
+                );
+                wheel(h, m, i, if flip { -ticks } else { ticks });
+                true
             }
             ContainerMouseInput::Button {
                 button,
@@ -407,6 +451,17 @@ mod tests {
         assert!(entry([26., -8.], [26., 28.], rect).is_some());
         assert!(entry([8., 26.], [80., 26.], rect).is_none());
         assert!(entry([8., 8.], [16., 8.], rect).is_none());
+    }
+    #[test]
+    fn java_wheel_scaling_separates_physical_events_from_item_count() {
+        let mut f = 0.;
+        assert_eq!(wheel_units(&mut f, 0.2, false, 2), 0);
+        assert_eq!(wheel_units(&mut f, 0.2, true, 8), 1);
+        assert_eq!(f, 0.);
+        assert_eq!(wheel_units(&mut f, -7., true, 8), -1);
+        assert_eq!(wheel_units(&mut f, 3., false, 2), 6);
+        assert_eq!(wheel_units(&mut f, 0., true, 1), 0);
+        assert_eq!(wheel_units(&mut f, f64::NAN, true, 1), 0);
     }
     #[test]
     fn fractional_wheel_and_inventory_sides() {

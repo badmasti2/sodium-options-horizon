@@ -168,6 +168,7 @@ impl Moves {
             let progress = match curve {
                 1 => 1. - (1. - progress).powi(3),
                 2 => progress * progress * (3. - 2. * progress),
+                3 => sodium_options::swap_curve::progress(progress),
                 _ => progress,
             };
             let [x, y] = tile.pos;

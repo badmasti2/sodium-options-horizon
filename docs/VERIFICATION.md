@@ -1,3 +1,11 @@
+# Desktop 2.0.1
+
+On Windows x64 with Horizon 66610a2, the bundle passed 321 tests and the voice engine passed 36. Both the final launcher package and the independently rebuilt Windows ZIP completed a 104-step isolated game script with 20 captures each. Checks included opening the compact voice UI, changing sliders and activation mode, key assignment, audio menus and closing the menu. Group UI checks used simulated data in a separate development build. Live voice and multiplayer quality remain unverified.
+
+The same Rust library passed Cargo checks for Linux x86-64 and macOS Intel and Apple Silicon. The Windows host used an explicit asound link declaration for the Linux check. These were compile checks only. No performance benchmarks were run.
+
+## Earlier verification
+
 # Desktop 1.3.4 verification
 
 Target: Windows x64, Horizon `nightly-2026-12-30-66610a2`, Minecraft Java Edition 26.4.1. Only isolated test profiles were used.

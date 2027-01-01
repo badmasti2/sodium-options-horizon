@@ -70,7 +70,9 @@ fn atlas_key(
             s.open_list(m::key_char(key));
         }
     });
-    if !game.mod_screen_open(m::ID) {
+    if game.mod_screen_open(m::ID) {
+        sodium_options::panel::Panel::Atlas.select();
+    } else {
         m::with(|s| s.reset());
     }
 }

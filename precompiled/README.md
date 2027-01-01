@@ -1,4 +1,4 @@
-# Sodium Options for Horizon 1.3.4 · Precompiled Windows x64
+# Sodium Options for Horizon 2.0.1 · Precompiled Windows x64
 
 This ZIP supplies the two compiled mod libraries, their source, generated patch source and notices. Use it with the matching native runtime from Horizon Launcher and Minecraft Java Edition 26.4.1 resources from your own installation. The native runtime and game are separate downloads.
 
@@ -26,4 +26,4 @@ See horizon-native-mods/sodium_options/LICENSE for attribution and patch-source 
 
 The two DLLs were compiled with local paths removed. The script verifies the pinned hashes of the matching runtime and mod libraries before copying files. If any file is missing or different, use the Launcher package for this exact Horizon revision. Keep your existing worlds closed while testing.
 
-The matching v1.3.4 source archive includes the build scripts, dependency pins and rebuild instructions in `docs/BUILD.md`. The patch integrates the mod with Horizon’s native hooks. Horizon code remains under LGPL-3.0-or-later. See the Horizon licence, GPL text and third-party notices in `patch-source/`. You can rebuild the DLLs with the corresponding source and matching SDK.
+The matching v2.0.1 source archive includes the build scripts, dependency pins and rebuild instructions in `docs/BUILD.md`. The patch integrates the mod with Horizon’s native hooks. Horizon code remains under LGPL-3.0-or-later. See the Horizon licence, GPL text and third-party notices in `patch-source/`. You can rebuild the DLLs with the corresponding source and matching SDK.

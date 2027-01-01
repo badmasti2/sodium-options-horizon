@@ -12,20 +12,22 @@ pub fn apply(
     removed: &mut BTreeSet<String>,
 ) {
     let (emf, etf) = (enabled("emf"), enabled("etf"));
+    let block_heads = src.contains("assets/chat_heads/disable");
     let mut dynamic = sodium_rules::Rules::default();
     if !emf && !etf {
-        sodium_options::stage_entity_rules(move || dynamic.install());
+        sodium_options::stage_entity_rules(block_heads, move || dynamic.install());
         return;
     }
     let mut budget = 64_u64 << 20;
     let mut pending = Plans::default();
     let suffix = horizon_optifine::emissive::suffix(src) + ".png";
-    let extra = if etf {
+    let (extra, skip_e) = if etf {
         extra_suffixes(src, &suffix, &mut budget)
     } else {
-        Vec::new()
+        (Vec::new(), false)
     };
     let random = enabled("etf_random");
+    let override_base = etf && random && !enabled("etf_prevent_base");
     let blink = enabled("etf_blink");
     let emissive = enabled("etf_emissive");
     let (length, rate) = (number("etf_blink_time"), number("etf_blink_rate"));
@@ -113,11 +115,50 @@ pub fn apply(
                         removed.insert(path);
                         continue;
                     }
+                    // Only a random family can replace its unnumbered base.
+                    // Visit folders in priority order and keep the first match.
+                    if override_base && !cem && !beside
+                        && let Some(stem) = path.strip_suffix(".png")
+                        && (src.contains(&format!("{stem}2.png"))
+                            || src.contains(&format!("{stem}.properties")))
+                    {
+                        let vanilla = format!("{prefix}textures/entity/{rest}");
+                        if src.contains(&vanilla) && !files.contains_key(&vanilla) {
+                            files.insert(vanilla.clone(), Resource::file(src.clone(), path.clone()));
+                            let dest = vanilla.trim_end_matches(".png");
+                            if blink {
+                                for ext in ["_blink.png", "_blink2.png", "_blink.properties"] {
+                                    let side = format!("{stem}{ext}");
+                                    if src.contains(&side) {
+                                        files.insert(format!("{dest}{ext}"), Resource::file(src.clone(), side));
+                                    }
+                                }
+                            }
+                            if emissive {
+                                for ext in std::iter::once(&suffix).chain(&extra) {
+                                    let side = format!("{stem}{ext}");
+                                    if src.contains(&side) && (!skip_e || ext != "_e.png") {
+                                        files.insert(format!("{dest}{suffix}"), Resource::file(src.clone(), side));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if emissive {
+                        // An entities-only declaration can differ from the native
+                        // suffix. Hide just that fallback, never the remapped file.
+                        if skip_e && base.ends_with("_e.png") {
+                            if !files.contains_key(&path) {
+                                removed.insert(path);
+                            }
+                            continue;
+                        }
                         for alias in &extra {
                             if let Some(stem) = target.strip_suffix(alias.as_str()) {
                                 let overlay = format!("{stem}{suffix}");
-                                if !src.contains(&overlay) {
+                                if skip_e || !src.contains(&overlay) {
+                                    removed.remove(&overlay);
                                     files.entry(overlay).or_insert_with(|| {
                                         Resource::file(src.clone(), path.clone())
                                     });
@@ -182,7 +223,7 @@ pub fn apply(
         }
         family_aliases(src, files, removed, &mut budget);
     }
-    sodium_options::stage_entity_rules(move || dynamic.install());
+    sodium_options::stage_entity_rules(block_heads, move || dynamic.install());
 }
 // Resolve names against the staged CEM files, using Horizon's native priority.
 // EMF 3.3 uses temperate_* for adult main layers and shared baby fallbacks.
@@ -417,6 +458,9 @@ fn rules(
             "hiddenGene" => format!("nbt.{n}.HiddenGene"),
             "gene" => format!("nbt.{n}.MainGene"),
             "variant" | "variants" => {
+                if sodium_rules::matches_type(value) {
+                    continue;
+                }
                 let tag = match name {
                     "horse" | "tropical_fish" | "parrot" | "llama" | "trader_llama"
                         if value.parse::<i32>().is_ok() =>
@@ -463,7 +507,7 @@ fn encode_rules(props: &Properties) -> Option<Vec<u8>> {
     (text.len() <= 64 << 10).then(|| text.into_bytes())
 }
 
-fn extra_suffixes(src: &ResourceSource, primary: &str, budget: &mut u64) -> Vec<String> {
+fn extra_suffixes(src: &ResourceSource, primary: &str, budget: &mut u64) -> (Vec<String>, bool) {
     let mut suffixes = BTreeSet::new();
     for folder in ["optifine", "textures", "etf"] {
         let file = format!("assets/minecraft/{folder}/emissive.properties");
@@ -482,9 +526,12 @@ fn extra_suffixes(src: &ResourceSource, primary: &str, budget: &mut u64) -> Vec<
             }
         }
     }
-    suffixes.insert("_e.png".to_owned());
+    if suffixes.is_empty() || enabled("etf_always_e") {
+        suffixes.insert("_e.png".to_owned());
+    }
+    let skip_e = primary == "_e.png" && !suffixes.contains(primary);
     suffixes.remove(primary);
-    suffixes.into_iter().collect()
+    (suffixes.into_iter().collect(), skip_e)
 }
 
 fn target_cem(src: &ResourceSource, from: &str, root: &str, rest: &str, base: &str) -> String {
@@ -522,7 +569,36 @@ fn target_cem(src: &ResourceSource, from: &str, root: &str, rest: &str, base: &s
 #[derive(Default)]
 struct Plans {
     families: Families,
-    shared: BTreeMap<String, Option<(usize, Json)>>,
+    shared: BTreeMap<String, Option<(usize, Json, bool)>>,
+}
+
+fn layer_name(to: &str) -> &str {
+    let name = to.rsplit('/').next().unwrap_or(to);
+    name.strip_suffix(".jem")
+        .unwrap_or("")
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+// Java EMF treats an absent numeric bone variable as zero. Adult and baby
+// piglins can share a motion-only JPM, but only the adult has a jacket.
+// Keep the original reference if a pack supplies that part or more JPMs.
+fn vanilla_baby_jacket(to: &str, node: &Json) -> bool {
+    fn scan(node: &Json, links: &mut u32) -> bool {
+        match node {
+            Json::Arr(a) => a.iter().all(|n| scan(n, links)),
+            Json::Obj(o) => o.iter().all(|(k, v)| match k.as_str() {
+                "part" | "id" => v.as_str() != Some("jacket"),
+                "model" => {
+                    *links += 1;
+                    *links <= 1
+                }
+                "models" | "submodel" | "submodels" => scan(v, links),
+                _ => true,
+            }),
+            _ => true,
+        }
+    }
+    matches!(layer_name(to), "piglin_baby" | "zombified_piglin_baby") && scan(node, &mut 0)
 }
 
 impl Plans {
@@ -534,6 +610,7 @@ impl Plans {
         budget: &mut u64,
         mut left: usize,
     ) -> bool {
+        let no_jacket = vanilla_baby_jacket(to, model);
         let Json::Obj(obj) = model else { return false };
         let Some((_, Json::Arr(parts))) = obj.iter_mut().find(|(k, _)| k == "models") else {
             return false;
@@ -553,31 +630,47 @@ impl Plans {
             if !src.contains(&path) && enabled("emf_legacy") {
                 path = path.replacen("/optifine/cem/", "/mcpatcher/cem/", 1);
             }
-            let Some((size, motion)) = self.shared.entry(path.clone()).or_insert_with(|| {
-                let bytes = src.read_limited(&path, (*budget).min(4 << 20)).ok()?;
-                *budget -= bytes.len() as u64;
-                let text = std::str::from_utf8(&bytes).ok()?;
-                if !text.contains("rule_index")
-                    && !bytes.windows(3).any(|w| w.eq_ignore_ascii_case(b"nbt"))
-                {
-                    return None;
-                }
-                let Json::Obj(fields) = Json::parse(text).ok()? else {
-                    return None;
-                };
-                let (_, a @ Json::Arr(_)) = fields.into_iter().find(|(k, _)| k == "animations")?
-                else {
-                    return None;
-                };
-                Some((bytes.len(), a))
-            }) else {
+            let Some((size, motion, jacket_only)) =
+                self.shared.entry(path.clone()).or_insert_with(|| {
+                    let bytes = src.read_limited(&path, (*budget).min(4 << 20)).ok()?;
+                    *budget -= bytes.len() as u64;
+                    let text = std::str::from_utf8(&bytes).ok()?;
+                    let jacket_only = !text.contains("rule_index")
+                        && !bytes.windows(3).any(|w| w.eq_ignore_ascii_case(b"nbt"));
+                    if jacket_only && !text.contains("jacket.ry") {
+                        return None;
+                    }
+                    let Json::Obj(fields) = Json::parse(text).ok()? else {
+                        return None;
+                    };
+                    if jacket_only
+                        && fields
+                            .iter()
+                            .any(|(k, _)| !matches!(k.as_str(), "credit" | "animations"))
+                    {
+                        return None;
+                    }
+                    let (_, a @ Json::Arr(_)) =
+                        fields.into_iter().find(|(k, _)| k == "animations")?
+                    else {
+                        return None;
+                    };
+                    Some((bytes.len(), a, jacket_only))
+                })
+            else {
                 continue;
             };
-            if *size > left {
+            if *size > left || (*jacket_only && !no_jacket) {
                 continue;
             }
             left -= *size;
             attrs.push(("animations".into(), motion.clone()));
+            if *jacket_only {
+                // Only replace a complete variable inside the per-model copy.
+                animations(part, &mut |value| {
+                    *value = expression(value, &mut Calls::new(), None, Some(("jacket.ry", "0")));
+                });
+            }
             changed = true;
         }
         changed
@@ -603,7 +696,7 @@ fn model(
     let mut indexed = false;
     animations(&mut model, &mut |expr| {
         indexed |= expr.contains("rule_index");
-        let fixed = expression(expr, &mut calls, None);
+        let fixed = expression(expr, &mut calls, None, None);
         if *expr != fixed {
             *expr = fixed;
             changed = true;
@@ -739,6 +832,9 @@ fn animations(node: &mut Json, edit: &mut impl FnMut(&mut String)) {
     }
 }
 
+// Preserve the native water test in dry variants. Only exposed mobs need a
+// second animation variant, selected by the same bounded model-rule adapter.
+const WET: &str = "is_wet";
 type Calls = BTreeMap<String, (String, String)>;
 
 // Read nbt(path, test) as raw arguments. Patterns may contain their own parentheses.
@@ -959,8 +1055,11 @@ fn expand_family(
                 }
                 let mut variant = models.get(&id)?.clone();
                 animations(&mut variant, &mut |expr| {
+                    let mut exposed = false;
                     for (i, call) in calls.keys().enumerate() {
-                        if expr.contains(call) {
+                        if call == WET {
+                            exposed = bits & (1 << i) != 0;
+                        } else if expr.contains(call) {
                             *expr = expr.replace(
                                 call,
                                 if bits & (1 << i) != 0 {
@@ -971,8 +1070,13 @@ fn expand_family(
                             );
                         }
                     }
-                    if *indexed {
-                        *expr = expression(expr, &mut Calls::new(), Some(index));
+                    if *indexed || exposed {
+                        *expr = expression(
+                            expr,
+                            &mut Calls::new(),
+                            indexed.then_some(index),
+                            exposed.then_some((WET, "true")),
+                        );
                     }
                 });
                 let mut text = String::new();
@@ -1003,10 +1107,14 @@ fn expand_family(
                 out.entries
                     .push((format!("{head}.{number}{suffix}"), v.clone()));
             }
-            for (i, (_, (_, (tag, test)))) in tests.iter().enumerate() {
+            for (i, (_, (call, (tag, test)))) in tests.iter().enumerate() {
                 if mask & (1 << i) != 0 {
-                    out.entries
-                        .push((format!("nbt.{number}.{tag}"), test.clone()));
+                    let key = if call.as_str() == WET {
+                        format!("sodium_options:in_rain.{number}")
+                    } else {
+                        format!("nbt.{number}.{tag}")
+                    };
+                    out.entries.push((key, test.clone()));
                 }
             }
         }
@@ -1020,7 +1128,12 @@ fn expand_family(
 }
 
 // Legacy EMF names are case insensitive for functions, but part ids are not.
-fn expression(text: &str, calls: &mut Calls, index: Option<u32>) -> String {
+fn expression(
+    text: &str,
+    calls: &mut Calls,
+    index: Option<u32>,
+    replace: Option<(&str, &str)>,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
@@ -1066,6 +1179,10 @@ fn expression(text: &str, calls: &mut Calls, index: Option<u32>) -> String {
                 "hermiteinterpolation" => "hermite",
                 _ => &name,
             });
+        } else if let Some((key, value)) = replace
+            && raw == key
+        {
+            out.push_str(value);
         } else if raw == "rule_index"
             && let Some(n) = index
         {
@@ -1075,6 +1192,12 @@ fn expression(text: &str, calls: &mut Calls, index: Option<u32>) -> String {
                 "is_agressive" | "is_aggresive" | "is_agresive" => "is_aggressive",
                 "is_riden" => "is_ridden",
                 "frame_count" => "frame_counter",
+                WET => {
+                    calls
+                        .entry(WET.to_owned())
+                        .or_insert_with(|| ("@rain".into(), "true".into()));
+                    WET
+                }
                 "PI" => "pi",
                 "NaN" => "nan",
                 _ => raw,
@@ -1129,18 +1252,17 @@ fn fix_parts(
             }
             for (k, v) in obj.iter_mut() {
                 match (k.as_str(), v) {
-                    // Horizon only maps these OptiFine names on the ordinary villager layer.
-                    ("part", Json::Str(part))
-                        if to.rsplit('/').next().is_some_and(|f| {
-                            f.starts_with("villager_no_hat")
-                                || f.starts_with("villager_baby_no_hat")
-                        }) =>
-                    {
-                        *part = match part.as_str() {
-                            "bodywear" => "jacket".into(),
-                            "headwear2" => "hat_rim".into(),
+                    ("part", Json::Str(part)) => {
+                        let name = match (layer_name(to), part.as_str()) {
+                            ("villager_baby" | "villager_baby_no_hat", "bodywear") => "bb_main",
+                            ("villager_no_hat", "bodywear") => "jacket",
+                            (
+                                "villager_no_hat" | "villager_baby" | "villager_baby_no_hat",
+                                "headwear2",
+                            ) => "hat_rim",
                             _ => continue,
                         };
+                        *part = name.into();
                         changed = true;
                     }
                     (field @ ("model" | "texture"), Json::Str(value))

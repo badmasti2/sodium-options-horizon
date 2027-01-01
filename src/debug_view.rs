@@ -250,7 +250,13 @@ pub(crate) fn draw_better_f3(game: &Game<'_>, batch: &mut HudBatch, size: [u32; 
         let chat_top = crate::game::ui_motion::chat_top().unwrap_or(batch.height);
         let slots = game.toast_slots_used();
         let toast_bottom = slots.checked_ilog2().map_or(0, |i| (i + 1) * 32) as f32;
-        let right_top = (toast_bottom / scale).ceil() as i32;
+        let [left, right] = crate::game::ui_motion::top_corners(game);
+        let left_top = (left / scale).ceil() as i32;
+        let right_top = ((if enabled("fancy_toasts") && toast_bottom > 0. {
+            right + toast_bottom
+        } else {
+            right.max(toast_bottom)
+        }) / scale).ceil() as i32;
         let left_bottom = if chat_top < batch.height {
             ((chat_top - 2.) / scale).floor() as i32
         } else {
@@ -258,22 +264,30 @@ pub(crate) fn draw_better_f3(game: &Game<'_>, batch: &mut HudBatch, size: [u32; 
         };
         let gap = number("debug_gap");
         let atlas = &game.gui.atlas;
-        if chat_top < batch.height || slots != 0 {
-            for (side, rows) in state.rows.iter().enumerate() {
-                let right = (side != 0) ^ swap;
-                let available = if right { height - right_top } else { left_bottom };
-                let mut needed = 2 * inset;
-                for row in rows {
-                    needed += if gap > 0 && row.as_ref().is_some_and(|t| atlas.font.width_text(t) as i32 == 0) {
-                        gap
-                    } else {
-                        9
-                    };
-                }
-                let fit = available as f32 / needed.max(1) as f32;
-                text_scale = text_scale.min(fit.max(1. / (batch.scale as f32 * scale)));
+        // Account for both axes even when there is no chat or toast. Otherwise
+        // the last line disappears and long device names can cover the left column.
+        let mut columns = [[0; 2]; 2];
+        for (side, rows) in state.rows.iter().enumerate() {
+            if rows.is_empty() {
+                continue;
             }
+            let right = (side != 0) ^ swap;
+            let mut needed = 2 * inset;
+            let mut widest = 0;
+            for row in rows {
+                let length = row.as_ref().map(|t| atlas.font.width_text(t) as i32);
+                widest = widest.max(length.unwrap_or_default());
+                needed += if gap > 0 && length == Some(0) { gap } else { 9 };
+            }
+            columns[right as usize] = [widest + inset + 1, needed];
         }
+        text_scale = bf::fitting_scale(
+            text_scale,
+            batch.scale as f32 * scale,
+            width,
+            [left_bottom - left_top, height - right_top],
+            columns,
+        );
         let text_width = (width as f32 / text_scale) as i32;
         let mut draws = vec![GuiDraw::Push(vec![PoseOp::Scale(
             scale * text_scale,
@@ -281,10 +295,8 @@ pub(crate) fn draw_better_f3(game: &Game<'_>, batch: &mut HudBatch, size: [u32; 
         )])];
         for (side, rows) in state.rows.iter().enumerate() {
             let right = (side != 0) ^ swap;
-            let mut y = inset;
-            if right {
-                y += (right_top as f32 / text_scale).ceil() as i32;
-            }
+            let top = if right { right_top } else { left_top };
+            let mut y = inset + (top as f32 / text_scale).ceil() as i32;
             let bottom = if right { height } else { left_bottom };
             for row in rows {
                 if (y + 8) as f32 * text_scale > bottom as f32 {

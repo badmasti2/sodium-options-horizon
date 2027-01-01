@@ -1,211 +1,69 @@
-"""Package a verified public launcher build for Windows x64. See docs/BUILD.md."""
-
-import hashlib
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import zipfile
+"""Rebuild the launcher's staged Windows native mod with path remapping."""
+import hashlib,json,os,shutil,subprocess,sys,zipfile,io
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1]
-ver = Path(sys.argv[1]).resolve()
-launcher = ver.parents[1]
-output = root / "dist"
-temp = tempfile.TemporaryDirectory(dir=output)
-scratch = Path(temp.name)
-bundle = scratch / "package"
-source = bundle / "patch-source"
-source.mkdir(parents=True)
-(stage,) = (launcher / "native/prebuilt-build").glob("rustc-66610a21ef0f-*")
-sdk = launcher / "native/prebuilt-package"
-rust = launcher / "rust/1.99.1-x86_64-pc-windows-gnu"
-os.environ["PATH"] = os.pathsep.join(
-    [str(rust / "mingw64/bin"), str(rust / "bin"), str(ver), os.environ["PATH"]]
-)
-meta = json.loads((ver / "native-mods.json").read_text())
-if meta["horizon"] != "66610a21ef0f07dd79a9c333f58d96a10c3b4186" or [
-    m["id"] for m in meta["mods"]
-] != ["sodium_options"]:
-    raise ValueError("Use a clean, pinned build containing only sodium_options")
-if {lib["file"] for lib in meta["libraries"]} != {
-    "sodium_options.dll",
-    "horizon_patch.dll",
-}:
-    raise ValueError("Unexpected native libraries")
-if not __debug__:
-    raise RuntimeError("Validation requires Python without -O")
+root=Path(__file__).resolve().parents[1]
+ver=Path(sys.argv[1]).resolve()
+launcher=ver.parents[1]
+meta=json.loads((ver/"native-mods.json").read_text())
+if meta["horizon"]!="66610a21ef0f07dd79a9c333f58d96a10c3b4186" or [(x["id"],x["version"]) for x in meta["mods"]]!=[("sodium_options","2.0.1")]:
+    raise ValueError("Use the matching v2.0.1 launcher build")
+libs={"sodium_options.dll","horizon_patch.dll"}
+if {l["file"] for l in meta["libraries"]}!=libs:
+    raise ValueError("Unexpected libraries")
+target=meta["rust_target"]
+rust=launcher/"rust"/(meta["rust"]+"-"+target)
+exe=Path(os.environ["LOCALAPPDATA"])/"Programs/Horizon Launcher/horizon-launcher.exe"
+stage=Path(sys.argv[2]).resolve()
+dist=root/"dist"
+build=Path(sys.argv[3]).resolve()
+home=Path.home()
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
 
-
-def sha(f):
-    return hashlib.sha256(f.read_bytes()).hexdigest()
-
-
-assert (
-    sha(output / "sodium_options.hmod")
-    == "d1ef07256afbfe9800cd9bbeef316c36479830a95fd09fd92ae4a93c270c7d37"
-)
-with zipfile.ZipFile(output / "sodium_options.hmod") as z:
-    for name in z.namelist():
-        assert (
-            ver / "horizon-native-mods/sodium_options" / name
-        ).read_bytes() == z.read(name), name
-    z.extractall(bundle / "horizon-native-mods/sodium_options")
+mod=dist/"sodium_options.hmod"
+if sha(mod.read_bytes())!="0f7a72cb261a2343ae1eede799a7cdf26278f7735d98211894d3d3fad4b836db":
+    raise ValueError("Unexpected public archive")
+files={}
+with zipfile.ZipFile(mod) as z:
+    for f in z.namelist():
+        filename="horizon-native-mods/sodium_options/"+f
+        if z.read(f)!=(ver/filename).read_bytes():
+            raise ValueError(f)
+        files[filename]=z.read(f)
+        if f.startswith("src/") and f.endswith(".rs"):
+            staged=(stage/"native-api/sodium_options"/f).read_bytes()
+            if not staged.startswith(z.read(f)):
+                raise ValueError("Different source in staging: "+f)
+env=dict(os.environ)
+env.update(CARGO_HOME=str(launcher/"cargo"),RUSTC=str(rust/"bin/rustc.exe"),
+           RUSTC_WRAPPER=str(exe),HORIZON_NATIVE_REGISTRY_RUSTC_PLAN=str(stage/"rustc-plan.json"),
+           PATH=os.pathsep.join([str(rust/"mingw64/bin"),str(rust/"bin"),str(ver),env["PATH"]]))
+env["CARGO_ENCODED_RUSTFLAGS"]="\x1f".join("--remap-path-prefix="+x+"=/build" for x in [str(home),home.as_posix(),str(launcher),str(stage),str(build)])
+subprocess.run([rust/"bin/cargo.exe","build","--workspace","--no-default-features","--lib","--offline","--locked","--release","--target",target,"--target-dir",build],env=env,cwd=stage,check=True)
 for lib in meta["libraries"]:
-    assert sha(stage / lib["file"]) == lib["sha256"], lib
-src = stage / "staged/sodium_options/src"
-for f in (ver / "horizon-native-mods/sodium_options/src").rglob("*.rs"):
-    actual = (
-        src / f.relative_to(ver / "horizon-native-mods/sodium_options/src")
-    ).read_bytes()
-    assert (
-        actual.startswith(f.read_bytes())
-        if f.name == "lib.rs"
-        else actual == f.read_bytes()
-    ), f
-for f, name in [
-    (stage / "patch-applied/horizon_patched/src/lib.rs", "patched.rs"),
-    (stage / "patch-applied/horizon_patched_client_render/src/lib.rs", "patched_client_render.rs"),
-    (stage / "horizon_patch.rs", "horizon_patch.rs"),
-    (src / "__horizon_entry.rs", "__horizon_entry.rs"),
-    (src / "lib.rs", "lib.rs"),
-]:
-    shutil.copyfile(f, source / name)
-for name in ["LICENSE", "LICENSES/GPL-3.0.txt", "THIRD_PARTY_NOTICES.md"]:
-    shutil.copyfile(
-        launcher / "native/source" / meta["horizon"] / name,
-        source / ("HORIZON-" + Path(name).name),
-    )
-flags = [
-    "--edition",
-    "2024",
-    "-C",
-    "prefer-dynamic",
-    "-C",
-    "opt-level=3",
-    "-L",
-    f"dependency={sdk}/deps",
-    "-L",
-    f"dependency={sdk}/host",
-    "-L",
-    f"dependency={scratch}",
-    "-L",
-    f"native={sdk}/native",
-    "--remap-path-prefix",
-    f"{launcher}=horizon",
-    "--remap-path-prefix",
-    f"{scratch}=build",
-]
-
-
-def compile(crate, kind, file, *extra):
-    args = [
-        rust / "bin/rustc.exe",
-        *flags,
-        "--crate-type",
-        kind,
-        "--crate-name",
-        crate,
-        "--out-dir",
-        scratch,
-        *extra,
-        file,
-    ]
-    res = subprocess.run(args, check=False, capture_output=True, cwd=launcher)
-    if res.returncode:
-        print(
-            res.stderr.decode(errors="replace").replace(str(launcher), "launcher")[
-                :1400
-            ]
-        )
-        raise SystemExit(res.returncode)
-
-
-api = ["--extern", f"mod_api={sdk}/deps/mod_api.dll"]
-compile(
-    "sodium_options",
-    "dylib",
-    src / "lib.rs",
-    "-C",
-    "metadata=sodium_options",
-    *api,
-    "--extern",
-    f"mod_vocab={sdk}/deps/mod_vocab.dll",
-)
-features = [
-    "audio",
-    "client-lib-default",
-    "controllers",
-    "friends",
-    "horizon-extras",
-    "system-allocator",
-]
-def sdk_metadata(name):
-    (item,) = (sdk / "deps").glob(f"lib{name}-*.rmeta")
-    return f"{name}={item}"
-
-
-for crate in ("horizon_patched", "horizon_patched_client_render"):
-    externs = (stage / f"{crate}.externs").read_text().replace(str(stage), str(scratch))
-    deps = scratch / f"{crate}.externs"
-    deps.write_text(externs)
-    (source / deps.name).write_text(
-        externs.replace(str(scratch), "$BUILD").replace(str(sdk), "$SDK")
-    )
-    compile(
-        crate,
-        "rlib",
-        stage / f"patch-applied/{crate}/src/lib.rs",
-        "--cap-lints",
-        "allow",
-        *[v for f in features for v in ("--cfg", f'feature="{f}"')],
-        f"@{deps}",
-    )
-compile(
-    "horizon_patch",
-    "dylib",
-    stage / "horizon_patch.rs",
-    "--extern", sdk_metadata("horizon_client"),
-    "--extern", f"horizon_mod_host={sdk}/deps/horizon_mod_host.dll",
-    "--extern", sdk_metadata("horizon_mod_package"),
-    *api,
-    "--extern", f"mod_vocab={sdk}/deps/mod_vocab.dll",
-    "--extern", f"horizon_patched={scratch}/libhorizon_patched.rlib",
-    "--extern", f"horizon_patched_client_render={scratch}/libhorizon_patched_client_render.rlib",
-)
-for lib in meta["libraries"]:
-    file = lib["file"]
-    shutil.copyfile(scratch / file, bundle / file)
-    lib["sha256"] = sha(bundle / file)
-    print(file, lib["sha256"])
-(bundle / "native-mods.json").write_text(
-    json.dumps(meta, separators=(",", ":")) + "\n", encoding="utf8"
-)
-runtime = {
-    f.name: sha(f)
-    for f in sorted(ver.iterdir())
-    if (f.suffix == ".dll" or f.name in ("horizon-client.exe", "horizon-wasm-std.wasm"))
-    and f.name not in ("sodium_options.dll", "horizon_patch.dll")
-}
-(bundle / "runtime.json").write_text(
-    json.dumps(runtime, indent=2) + "\n", encoding="ascii"
-)
-shutil.copyfile(root / "precompiled/Prepare.ps1", bundle / "Prepare.ps1")
-shutil.copyfile(root / "precompiled/README.md", bundle / "README.md")
-archive = output / "sodium-options-horizon-1.3.4-windows-x64.zip"
-with zipfile.ZipFile(archive, "w") as z:
-    for f in sorted(bundle.rglob("*")):
-        if not f.is_file():
-            continue
-        data = f.read_bytes()
-        for value in [str(Path.home()), str(root), str(launcher), str(scratch)]:
-            for enc in ["utf-8", "utf-16-le"]:
-                if value.lower().encode(enc) in data.lower():
-                    raise ValueError(f"Local path in {f.name}")
-        entry = zipfile.ZipInfo(f.relative_to(bundle).as_posix())
-        entry.compress_type = zipfile.ZIP_DEFLATED
-        z.writestr(entry, data)
-print(sha(archive), archive.name)
-temp.cleanup()
+    name=lib["file"]
+    # GNU import-library symbols can still encode the build directory.
+    clean=build/("public-"+name)
+    subprocess.run([rust/"mingw64/bin/strip.exe","--strip-all","-o",clean,build/target/"release"/name],env=env,check=True)
+    files[name]=clean.read_bytes()
+    lib["sha256"]=sha(files[name])
+for f in ["Prepare.ps1","README.md"]:
+    files[f]=(root/"precompiled"/f).read_bytes()
+for f in ["LICENSE","LICENSES/GPL-3.0.txt","THIRD_PARTY_NOTICES.md"]:
+    files["patch-source/HORIZON-"+Path(f).name]=(launcher/"native/source"/meta["horizon"]/f).read_bytes()
+for f in ["src/lib.rs","fnr/patch-applied/horizon_patched/src/lib.rs","fnr/patch-applied/horizon_patched_client_render/src/lib.rs","native-api/sodium_options/src/lib.rs","native-api/sodium_options/src/__horizon_entry.rs"]:
+    files["patch-source/"+f]=(stage/f).read_bytes()
+files["native-mods.json"]=json.dumps(meta).encode()
+files["runtime.json"]=json.dumps({f.name:sha(f.read_bytes()) for f in sorted(ver.iterdir()) if (f.suffix==".dll" or f.name in ("horizon-client.exe","horizon-wasm-std.wasm")) and f.name not in libs}).encode()
+buf=io.BytesIO()
+with zipfile.ZipFile(buf,"w") as archive:
+    for name,data in sorted(files.items()):
+        for path in [home,root,launcher,build,stage]:
+            for value in [str(path),path.as_posix(),str(path).replace(":","_").replace(chr(92),"_")]:
+                if any(value.lower().encode(enc) in data.lower() for enc in ["utf8","utf-16-le"]):
+                    raise ValueError("Local path in "+name)
+        archive.writestr(zipfile.ZipInfo(name),data,compress_type=zipfile.ZIP_DEFLATED)
+archive_path=dist/"sodium-options-horizon-2.0.1-windows-x64.zip"
+archive_path.write_bytes(buf.getvalue())
+print(sha(archive_path.read_bytes()),archive_path.name)

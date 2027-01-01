@@ -4,6 +4,7 @@ fn head(game: &mut Game<'_>) {
     use horizon_client::options_ui::{Event, Page};
     crate::game::sodium_quit::poll(game);
     crate::game::atlas_bridge::frame(game);
+    crate::game::sodium_capes::frame(game);
     sodium_options::soul::set_player(game.own_entity_id());
     crate::game::ui_motion::move_list(game);
     if sodium_options::features::enabled("better_f3") {
@@ -19,6 +20,8 @@ fn head(game: &mut Game<'_>) {
     {
         game.streaming.better_grass_mode = horizon_optifine::better_grass::Mode::Fancy;
     }
+    sodium_options::grass::set_fancy(matches!(game.settings.better_grass,
+        horizon_optifine::better_grass::Mode::Fancy | horizon_optifine::better_grass::Mode::Auto));
     if game.screen != Screen::Options
         && game.title.is_some()
         && let Some(id) = sodium_options::take_title_click()
@@ -55,7 +58,10 @@ fn head(game: &mut Game<'_>) {
         game.open_options_at(false, Page::Mods);
     }
     if game.screen != Screen::Options {
-        sodium_options::left_options();
+        // Keep the selected integration and scroll position behind its child screen.
+        if game.screen != Screen::Mod || !sodium_options::panel::Panel::from_options() {
+            sodium_options::left_options();
+        }
         crate::game::sodium_overlay::hide(game);
         return;
     }
@@ -123,6 +129,8 @@ fn head(game: &mut Game<'_>) {
                 return;
             }
         }
+        sodium_options::grass::set_fancy(matches!(next.better_grass,
+            horizon_optifine::better_grass::Mode::Fancy | horizon_optifine::better_grass::Mode::Auto));
         game.settings = next;
         if game.handle_option_events(vec![Event::Changed]).is_err() {
             sodium_options::rejected("display");
@@ -207,6 +215,18 @@ fn head(game: &mut Game<'_>) {
         }
     } else {
         match request.go {
+            Some(key @ ("open_zoom" | "open_voice" | "open_replay" | "open_jei")) => {
+                if let Some(panel) = sodium_options::panel::Panel::from_menu(key) {
+                    game.native_mod_screen = Some(sodium_options::zoomify::MODID.to_owned());
+                    game.native_replaced_screen = None;
+                    game.set_screen(Screen::Mod);
+                    if game.screen == Screen::Mod {
+                        panel.opened_from_menu();
+                    } else {
+                        game.native_mod_screen = None;
+                    }
+                }
+            }
             Some("reset_all")
                 if page == Page::KeyBinds && game.ui.options.selected_key.is_none() =>
             {

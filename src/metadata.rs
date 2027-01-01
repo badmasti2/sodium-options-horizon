@@ -1,5 +1,85 @@
 pub fn details(id: &str) -> [&'static str; 6] {
     match id {
+        "capes" => [
+            "CaelTheColher, sparticle",
+            "LGPL-2.1",
+            "https://github.com/Sparticle62ops/horizon-capes",
+            "https://github.com/Sparticle62ops/horizon-capes/issues",
+            "https://github.com/Sparticle62ops/horizon-capes/tree/2f965ee987008d1953f2a72b8b77ffc30c410200",
+            "",
+        ],
+        "armor" => [
+            "uku3lig, sparticle",
+            "MIT",
+            "https://github.com/Sparticle62ops/horizon-ukus-armor-hud",
+            "https://github.com/Sparticle62ops/horizon-ukus-armor-hud/issues",
+            "https://github.com/Sparticle62ops/horizon-ukus-armor-hud/tree/2adedf1f23c2f748bce15ab07df52b40619cde71",
+            "",
+        ],
+        "flowing" => [
+            "GePanda",
+            "MIT",
+            "https://github.com/GePandaYT/horizon-mods",
+            "https://github.com/GePandaYT/horizon-mods/issues",
+            "https://github.com/GePandaYT/horizon-mods/tree/c25ed41dd153a886eb70eb98dddbc7d7a3448343/flowing_capes",
+            "",
+        ],
+        "leaves" => [
+            "RandomMcSomethin, Fourmisain, AdLf0208",
+            "MIT",
+            "https://github.com/AdLf0208/fallingleaves",
+            "https://github.com/AdLf0208/fallingleaves/issues",
+            "https://github.com/AdLf0208/fallingleaves/tree/214f0ffb744dff027a42a6faba4aa1e72eea31bd",
+            "",
+        ],
+        "jei" => [
+            "mezz, Horizon JEI contributors",
+            "MIT",
+            "https://github.com/HippedPainter68/hippeds-jei",
+            "https://github.com/HippedPainter68/hippeds-jei/issues",
+            "https://github.com/HippedPainter68/hippeds-jei/tree/4b0f4bb48744a7b2d01286e5781efd938858490d",
+            "",
+        ],
+        "bobby" => [
+            "zClut",
+            "LGPL-3.0-or-later",
+            "https://github.com/zclut/bobby-horizon",
+            "https://github.com/zclut/bobby-horizon/issues",
+            "https://github.com/zclut/bobby-horizon/tree/0bc925b9196f3269f76b3b42f911dac8b2dda2b4",
+            "",
+        ],
+        "voice" => [
+            "Nirokx",
+            "MIT",
+            "https://github.com/Nirokx/horizon-voice-chat",
+            "https://github.com/Nirokx/horizon-voice-chat/issues",
+            "https://github.com/Nirokx/horizon-voice-chat/tree/ca2c18fdff02168053e76c470e12f0680b6c3438",
+            "",
+        ],
+        "replay" => [
+            "Joansitoh",
+            "MIT",
+            "https://github.com/horizon-rust/horizon-mods",
+            "https://github.com/horizon-rust/horizon-mods/issues",
+            "https://github.com/horizon-rust/horizon-mods/tree/850272bff6f5eae67d04af3b207ad97d0f5e670e/native/replay-studio",
+            "",
+        ],
+        "freecam" => [
+            "_idom_",
+            "MIT",
+            "https://github.com/umbx-dot/horizon-freecam",
+            "https://github.com/umbx-dot/horizon-freecam/issues",
+            "https://github.com/umbx-dot/horizon-freecam/tree/f4509d8755ad3ee694928ac9325744e4711bce69",
+            "",
+        ],
+        "zoomify" => [
+            "isXander (original), ItsTheLemon (Horizon port)",
+            "LGPL-3.0-or-later",
+            "https://github.com/ItsTheLemon/horizon-zoomify",
+            "https://github.com/ItsTheLemon/horizon-zoomify/issues",
+            "https://github.com/ItsTheLemon/horizon-zoomify/tree/90f184b7a4961e4ea709dbb7d9e1b622380dc18d",
+            "",
+        ],
         "confirmresetkeys" => [
             "Microcontrollers",
             "LGPL-3.0-only",
@@ -237,8 +317,25 @@ pub fn details(id: &str) -> [&'static str; 6] {
         "xaero_minimap" | "world_map" => [
             "Nirokx, MrCloudy2", "Horizon Atlas 0.2.0 (MIT), adapted", "https://github.com/MrCloudy2/horizon-atlas/releases/tag/v0.2.0", "", "https://github.com/MrCloudy2/horizon-atlas/tree/v0.2.0", "",
         ],
-        "emf" | "etf" => [
-            "Sodium Options contributors", "MIT (pack adapters)", "", "", "", "",
+        "mount_hud" => [
+            "Lortseam (Java), Sodium Options", "Java GPL-3.0 / MIT adapter",
+            "https://github.com/Lortseam/better-mount-hud", "https://github.com/Lortseam/better-mount-hud/issues",
+            "https://github.com/Lortseam/better-mount-hud", "",
+        ],
+        "fwa" => [
+            "maDU59_ (Java), Sodium Options", "Java MIT / MIT adapter",
+            "https://github.com/maDU59/FancyWorldAnimations", "https://github.com/maDU59/FancyWorldAnimations/issues",
+            "https://github.com/maDU59/FancyWorldAnimations", "",
+        ],
+        "emf" => [
+            "Traben (Java), Sodium Options", "Java LGPL-3.0 / MIT adapter",
+            "https://github.com/Traben-0/Entity_Model_Features", "https://github.com/Traben-0/Entity_Model_Features/issues",
+            "https://github.com/Traben-0/Entity_Model_Features", "",
+        ],
+        "etf" => [
+            "Traben (Java), Sodium Options", "Java LGPL-3.0 / MIT adapter",
+            "https://github.com/Traben-0/Entity_Texture_Features", "https://github.com/Traben-0/Entity_Texture_Features/issues",
+            "https://github.com/Traben-0/Entity_Texture_Features", "",
         ],
         _ => [""; 6],
     }

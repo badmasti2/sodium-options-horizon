@@ -14,22 +14,68 @@ struct Motion {
     chat_first: usize,
     chat_count: u64,
     chat_top: Option<f32>,
-    message: Option<Instant>,
+    arrivals: std::collections::VecDeque<(Instant, f32)>,
     edit_first: usize,
-    riding_text: usize,
+    layer_first: usize,
     options: Option<horizon_client::options_ui::Page>,
 }
 thread_local! { static UI:RefCell<Motion>=RefCell::new(Motion::default()); }
 
-// Shift only the current name or action-bar layer, leaving the status bars in place.
-pub fn mount_message(draw: &mut HudBatch, before: bool) {
-    let lift = sodium_options::mount_hud::text_lift();
-    if lift == 0.0 { return; }
+// FrameGraph::draw runs after the debug text. Its panel starts at y=2,
+// has three ten-unit lines plus four padding units, then a two-unit gap.
+pub fn panel_bottom(game: &Game<'_>) -> i32 {
+    use horizon_client::graphics::Overlay;
+    match game.settings.horizon.overlay {
+        Overlay::Off => 0,
+        Overlay::Fps => 38,
+        Overlay::Graph => 80,
+    }
+}
+
+pub fn top_corners(game: &Game<'_>) -> [f32; 2] {
+    let [left, right] = sodium_options::armor::corners();
+    let mut right = right.max(panel_bottom(game)) as f32;
+    let effect_bottom = if game.pvp_effects_shown() {
+        0
+    } else {
+        game.potions
+            .effects
+            .list
+            .iter()
+            .filter(|e| e.show_icon)
+            .map(|e| {
+                if horizon_client_core::potions::effect(e.id).is_some_and(|d| {
+                    d.category == horizon_client_core::potions::Category::Beneficial
+                }) {
+                    26
+                } else {
+                    52
+                }
+            })
+            .max()
+            .unwrap_or(0)
+    };
+    if effect_bottom != 0 {
+        right = right.max(sodium_options::armor::layer_offset("minecraft:effects") + effect_bottom as f32);
+    }
+    [left as f32, right]
+}
+
+// Move just this layer, including any effect duration bars it drew.
+pub fn hud_layer(layer: &str, draw: &mut HudBatch, before: bool) {
+    let dy = match layer {
+        "minecraft:selected_item_name" | "minecraft:overlay_message" =>
+            -sodium_options::mount_hud::text_lift(),
+        "minecraft:effects" | "minecraft:boss_overlay" | "minecraft:subtitle_overlay" =>
+            sodium_options::armor::layer_offset(layer),
+        _ => return,
+    };
+    if dy == 0. { return; }
     UI.with_borrow_mut(|ui| {
         if before {
-            ui.riding_text = draw.vertices.len();
-        } else if let Some(batch) = draw.vertices.get_mut(ui.riding_text..) {
-            for v in batch { v.pos[1] -= lift; }
+            ui.layer_first = draw.vertices.len();
+        } else if let Some(batch) = draw.vertices.get_mut(ui.layer_first..) {
+            for v in batch { v.pos[1] += dy; }
         }
     });
 }
@@ -150,6 +196,15 @@ pub fn finish(draw: &mut HudBatch) {
 }
 
 pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch) {
+    // Chat::add_lines clamps against the length before insertion. At the
+    // oldest page that loses exactly one row. Restore the anchor once.
+    if sodium_options::features::READING_OLDEST.replace(false)
+        && game.screen == Screen::Chat
+        && enabled("more_chat_history")
+        && UI.with_borrow(|ui| ui.chat_count < game.ui.chat.received)
+    {
+        game.ui.chat.scroll_by(1, true);
+    }
     if enabled("message_motion") {
         game.ui.chat.smooth = false;
     }
@@ -159,9 +214,28 @@ pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch) {
     UI.with_borrow_mut(|ui| {
         ui.chat_first = batch.vertices.len();
         ui.chat_top = None;
-        if ui.chat_count != game.ui.chat.received {
-            ui.chat_count = game.ui.chat.received;
-            ui.message = Some(Instant::now());
+        let chat = &game.ui.chat;
+        let pending = chat.received.saturating_sub(ui.chat_count);
+        ui.chat_count = chat.received;
+        if (!enabled("message_motion") && !enabled("message_fade"))
+            || sodium_options::features::READING_HISTORY.get()
+        {
+            ui.arrivals.clear();
+        } else if pending > 0 {
+            let height = batch.height as i32;
+            let scale = chat.options.scale as f64;
+            let bottom = ((height - 40) as f64 / scale).floor();
+            let line = chat.options.line_height() as f64;
+            let page = chat.lines_per_page(true);
+            let rows = sodium_options::features::arriving_rows(pending, page, |row| {
+                let y = (bottom - (row as f64 + 0.5) * line) * scale;
+                chat.message_at(height, 4. * scale, y)
+            });
+            let now = Instant::now();
+            for _ in 0..rows {
+                ui.arrivals.push_front((now, 0.));
+            }
+            ui.arrivals.truncate(page);
         }
     })
 }
@@ -210,20 +284,20 @@ pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
         return;
     }
     UI.with_borrow_mut(|ui| {
-        let Some(at) = ui.message else { return };
-        let t = at.elapsed().as_secs_f32() * 1000. / number("chat_time") as f32;
-        if t >= 1. {
-            ui.message = None;
-            return;
+        if ui.arrivals.is_empty() { return; }
+        let now = Instant::now();
+        let factor = 1000. / number("chat_time") as f32;
+        let age = |at| now.duration_since(at).as_secs_f32() * factor;
+        while ui.arrivals.back().is_some_and(|&(at, _)| age(at) >= 1.) {
+            ui.arrivals.pop_back();
         }
-        let size = game.ui.chat.options.line_height() as f32 * game.ui.chat.options.scale as f32;
-        let size = size * chat_scale;
-        let y = bottom - size;
-        let alpha = if enabled("message_fade") {
-            (t * std::f32::consts::FRAC_PI_2).sin()
-        } else {
-            1.
-        };
+        let Some(&(at, _)) = ui.arrivals.front() else { return };
+        let t = age(at);
+        let size = game.ui.chat.options.line_height() as f32 * game.ui.chat.options.scale as f32 * chat_scale;
+        let opacity = enabled("message_fade");
+        for (at, alpha) in &mut ui.arrivals {
+            *alpha = if opacity { (age(*at) * std::f32::consts::FRAC_PI_2).sin() } else { 1. };
+        }
         let axis = number("chat_axis");
         let by = if enabled("message_motion") {
             size * number("chat_slide") as f32 / 100. * (1. - t)
@@ -232,7 +306,10 @@ pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
         };
         if let Some(verts) = batch.vertices.get_mut(ui.chat_first..) {
             for q in verts.chunks_mut(6) {
-                let new = q.iter().any(|v| v.pos[1] > y + 0.5);
+                let edge = q.iter().fold(f32::NEG_INFINITY, |b, v| b.max(v.pos[1]));
+                let row = ((bottom - edge + 0.5) / size) as usize;
+                let arrival = ui.arrivals.get(row);
+                let new = arrival.is_some_and(|&(stamp, _)| stamp == at);
                 for v in q {
                     match axis {
                         0 => v.pos[1] += by,
@@ -241,7 +318,7 @@ pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
                         3 if new => v.pos[0] += by,
                         _ => {}
                     }
-                    if new {
+                    if let Some(&(_, alpha)) = arrival {
                         fade(v, alpha);
                     }
                 }
@@ -395,6 +472,7 @@ pub fn move_list(game: &mut Game<'_>) {
 // Only translate the stock selection sprite, after Horizon has processed input
 // and drawn the inventory, stack counts, selected item and attack indicator.
 pub fn hotbar(game: &Game<'_>, batch: &mut HudBatch) {
+    sodium_options::armor::begin_hud(panel_bottom(game));
     thread_local! {
         static LAST:std::cell::Cell<Option<(f32,Instant)>>=const{std::cell::Cell::new(None)};
     }

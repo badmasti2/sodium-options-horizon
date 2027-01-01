@@ -11,8 +11,9 @@ pub fn active() -> bool {
 }
 pub fn wait() -> Result<()> {
     if let Some(server) = SAVING.take() {
-        sodium_options::worlds::saving(false);
-        server.stop()?;
+        let result = server.stop();
+        sodium_options::worlds::finished(result.is_ok());
+        result?;
     }
     Ok(())
 }
@@ -34,14 +35,19 @@ pub fn leave(game: &mut Game<'_>) -> Result<bool> {
     let Some(server) = game.integrated.take() else {
         return Ok(false);
     };
+    let name = if server.world_name.trim().is_empty() {
+        server.save_folder.clone()
+    } else {
+        server.world_name.clone()
+    };
     SAVING.replace(Some(server));
     eprintln!("Sodium Options: waiting for the integrated save from the title menu");
-    sodium_options::worlds::saving(true);
+    sodium_options::worlds::saving(name);
     let save = game.pending_save.take();
     if let Err(e) = game.leave_server(None) {
         game.pending_save = save;
         game.integrated = SAVING.take();
-        sodium_options::worlds::saving(false);
+        sodium_options::worlds::finished(false);
         return Err(e);
     }
     game.clock.reset();

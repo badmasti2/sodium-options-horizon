@@ -430,6 +430,7 @@ pub enum Action {
     OpenList,
     /// The map follows the player again.
     Centre,
+    Zoom(i32),
     /// A waypoint's marker on the world map: edit it.
     MapWaypoint(usize),
     /// A settings button: the next value of option `i`.
@@ -1315,6 +1316,14 @@ const COLOR_MODES: &[(&str, &str)] = &[("accurate", "Accurate"), ("vanilla", "Va
 const AUTO_CAVE: &[(&str, &str)] = &[("ceiling3", "3x3 Ceiling"), ("ceiling1", "1x1 Ceiling"), ("off", "OFF")];
 // Full is Xaero's (the names stored stay as they were).
 const SLOPES: &[(&str, &str)] = &[("off", "OFF"), ("normal", "Soft"), ("strong", "Full")];
+const LIGHT_COLORS: &[(&str, &str)] = &[
+    ("black", "Black"), ("dark_blue", "Dark Blue"), ("dark_green", "Dark Green"),
+    ("dark_aqua", "Dark Aqua"), ("dark_red", "Dark Red"), ("purple", "Dark Purple"),
+    ("gold", "Gold"), ("gray", "Gray"), ("dark_gray", "Dark Gray"), ("blue", "Blue"),
+    ("green", "Green"), ("aqua", "Aqua"), ("red", "Red"), ("pink", "Light Purple"),
+    ("yellow", "Yellow"), ("white", "White"),
+];
+
 const GRID_COLORS: &[(&str, &str)] = &[("off", "OFF"), ("black", "Black"), ("white", "White"), ("red", "Red")];
 const GRID_RGB: [[u16; 3]; 4] = [[0, 0, 0], [0, 0, 0], [255, 255, 255], [230, 40, 40]];
 const ALIGNMENTS: &[(&str, &str)] = &[("center", "Center"), ("left", "Left"), ("right", "Right")];
@@ -1404,8 +1413,11 @@ settings! {
     grid_width: i32 = 1, "grid_width", "Chunk Grid Line Width", Overlay,
         Kind::Slider { min: 1, max: 4, div: 1, unit: "", zero: None };
     light_overlay: bool = false, "light_overlay", "Light Overlay", Overlay, Kind::Toggle;
+    light_min: i32 = 0, "light_min", "Light Overlay Min Light", Overlay,
+        Kind::Slider { min: 0, max: 15, div: 1, unit: "", zero: None };
     light_level: i32 = 1, "light_level", "Light Overlay Below Level", Overlay,
-        Kind::Slider { min: 1, max: 15, div: 1, unit: "", zero: None };
+        Kind::Slider { min: 1, max: 16, div: 1, unit: "", zero: None };
+    light_color: usize = 12, "light_color", "Light Overlay Color", Overlay, Kind::Choice(LIGHT_COLORS);
     slime: bool = false, "slime", "Slime Chunks", Overlay, Kind::Toggle;
 
     coords: bool = true, "coords", "Coordinates", Info, Kind::Toggle;
@@ -1875,7 +1887,7 @@ pub struct MiniKey {
     pub undiscovered: i32,
     pub n: usize,
     pub grid: (usize, i32),
-    pub light: Option<i32>,
+    pub light: Option<(i32, i32, usize)>,
 }
 
 // ---- The world map -----------------------------------------------------------------
@@ -2921,7 +2933,7 @@ impl State {
             slime,
             undiscovered: st.undiscovered,
             grid: (st.chunk_grid, st.grid_width),
-            light: st.light_overlay.then_some(st.light_level),
+            light: st.light_overlay.then_some((st.light_min, st.light_level, st.light_color)),
         };
         if self.mini_key == Some(key) && !self.mini_image.is_empty() {
             return false;
@@ -2954,6 +2966,11 @@ impl State {
             tint_grid(&grid, st.chunk_grid, st.grid_width, &mut self.mini_image);
         }
         if st.light_overlay {
+            let rgb = [0x000000_u32, 0x0000aa, 0x00aa00, 0x00aaaa,
+                0xaa0000, 0xaa00aa, 0xffaa00, 0xaaaaaa,
+                0x555555, 0x5555ff, 0x55ff55, 0x55ffff,
+                0xff0000, 0xff55ff, 0xffff55, 0xffffff][st.light_color.min(15)];
+            let [_, r, g, b] = rgb.to_be_bytes();
             let store = self.maps.store(cut);
             for j in 0..n {
                 for i in 0..n {
@@ -2962,9 +2979,9 @@ impl State {
                     let Some((c, h, ..)) = store.column(x, z) else {
                         continue;
                     };
-                    let dark = i32::from(light(x, i32::from(h) + 1, z)) < st.light_level;
-                    if c & KIND == LAND && c & WALL == 0 && dark {
-                        tint(&mut self.mini_image, o, [230, 30, 30]);
+                    let level = i32::from(light(x, i32::from(h) + 1, z));
+                    if c & KIND == LAND && c & WALL == 0 && (st.light_min..st.light_level).contains(&level) {
+                        tint(&mut self.mini_image, o, [r as u16, g as u16, b as u16]);
                     }
                 }
             }
@@ -3182,7 +3199,11 @@ impl State {
     /// Whether a waypoint shows on the maps and in the world.
     fn shows(&self, w: &Waypoint) -> bool {
         let st = self.settings();
-        !w.hidden && (st.render_all_sets || w.set == self.set) && (w.kind != WpKind::Death || st.deathpoints)
+        !w.hidden && self.in_set(w, st)
+    }
+
+    fn in_set(&self, w: &Waypoint, st: Settings) -> bool {
+        (st.render_all_sets || w.set == self.set) && (w.kind != WpKind::Death || st.deathpoints)
     }
 
     /// The sets there are, the default one first.
@@ -3409,6 +3430,10 @@ impl State {
                 st.layer_y = (st.layer_y + n).clamp(-2048, 2048);
                 self.change_settings(st);
             }
+            Action::Zoom(step) => {
+                let [w, h] = self.screen_size;
+                self.map.zoom(f64::from(step), [w * 0.5, h * 0.5], self.screen_size);
+            }
             Action::Centre => {
                 self.map.follow = true;
                 if let Some(h) = here {
@@ -3559,7 +3584,14 @@ impl State {
     pub fn scroll_by(&mut self, steps: f64, mouse: [f32; 2]) {
         if self.mode == Mode::Map {
             let size = self.screen_size;
-            self.map.zoom(steps, mouse, size);
+            if steps != 0.0 {
+                let before = self.map.centre;
+                self.map.zoom(steps, mouse, size);
+                // Following the player would undo off-centre zoom on the next draw.
+                if self.map.centre != before {
+                    self.map.follow = false;
+                }
+            }
             return;
         }
         if matches!(self.mode, Mode::Settings(_)) {
@@ -4243,8 +4275,17 @@ impl State {
         }
         // Waypoints: their letter, and their name over it.
         let mut hot = None;
+        let st = self.settings();
+        let points = enabled("world_points");
+        let disabled = enabled("map_show_disabled");
+        let backgrounds = enabled("map_point_bg");
+        let scale = number("map_point_scale") as f32 / 100.0;
+        let half = 5.0 * scale;
+        let radius = half + 1.0;
+        let mut occupied = Vec::new();
+        let mut labels = Vec::new();
         for (i, w) in self.waypoints.iter().enumerate() {
-            if !enabled("world_points") || w.dimension != dimension || (w.hidden && !live) || !(w.hidden || self.shows(w)) {
+            if !points || w.dimension != dimension || (w.hidden && !disabled) || !self.in_set(w, st) {
                 continue;
             }
             let c = centre(w);
@@ -4252,16 +4293,14 @@ impl State {
             if at[0] < -40.0 || at[1] < -20.0 || at[0] > size[0] + 40.0 || at[1] > size[1] + 20.0 {
                 continue;
             }
-            let rect = [at[0] - 6.0, at[1] - 6.0, 12.0, 12.0];
+            let rect = [at[0] - radius, at[1] - radius, 2.0 * radius, 2.0 * radius];
             let over = live && inside(rect, out.mouse);
             if over {
                 hot = Some(i);
             }
-            letter_marker(&mut out.draws, at, w, 5.0, over, 255);
-            let name_w = out.width(&w.name);
-            let top = at[1] - 16.0;
-            out.fill([at[0] - name_w / 2.0 - 2.0, top - 1.0, name_w + 4.0, 10.0], LABEL_BG);
-            out.text(&w.name, [at[0] - name_w / 2.0, top], if w.hidden { MUTED } else { INK });
+            letter_marker(&mut out.draws, at, w, half, over, 255);
+            occupied.push(rect);
+            labels.push((at, w));
             if live {
                 out.widgets.push(Widget {
                     rect,
@@ -4272,13 +4311,51 @@ impl State {
 
         if let Some(h) = here {
             let at = self.map.screen(h.pos[0], h.pos[2], size);
-            let st = self.settings();
+            let r = 6.0 * st.arrow_scale;
+            occupied.push([at[0] - r, at[1] - r, 2.0 * r, 2.0 * r]);
             arrow(&mut out.draws, at, 180.0 + h.yaw, 10.0 * st.arrow_scale, st.arrow_argb());
+        }
+        // Try the opposite side for nearby markers. A crowded marker remains
+        // clickable and its full name is still available in the hover hint.
+        for ([x, y], w) in labels {
+            let title = out.fit(&w.name, size[0] / scale - 5.0);
+            let width = (out.width(&title) + 4.0) * scale;
+            let height = 10.0 * scale;
+            let left = (x - width / 2.0).clamp(0.0, (size[0] - width).max(0.0));
+            let placements = [
+                (left, y - radius - height - 1.),
+                (left, y + radius + 1.),
+                (x + radius + 1., y - height / 2.),
+                (x - radius - width - 1., y - height / 2.),
+            ];
+            let Some((left, top)) = placements.into_iter().find(|&(l,t)| {
+                l >= 0. && l + width <= size[0] &&
+                t >= 0. && t + height <= size[1] - 19. &&
+                !occupied.iter().any(|&[a,b,w,h]| {
+                    a < l + width && a + w > l && b < t + height && b + h > t
+                })
+            }) else { continue };
+            let rect = [left, top, width, height];
+            occupied.push(rect);
+            if backgrounds {
+                out.fill(rect, LABEL_BG);
+            }
+            out.draws.push(Draw::Label(title, [left + 2.0 * scale, top + scale],
+                0xff00_0000 | if w.hidden { MUTED } else { INK }, scale, true));
         }
 
         // Top left: the scale (pixels a block).
-        let scale = format!("Scale: {}x", trim_float(1.0 / self.map.bpp));
-        out.text(&scale, [4.0, 4.0], INK);
+        if enabled("map_zoom_label") {
+            let scale = format!("Scale: {}x", trim_float(1.0 / self.map.bpp));
+            out.text(&scale, [4.0, 4.0], INK);
+        }
+        if live && enabled("map_zoom_buttons") {
+            let top = (size[1] - 180.0).max(42.0);
+            if top + 40.0 <= size[1] - 22.0 {
+                out.button([size[0] - 20., top, 20., 20.], "+", Action::Zoom(1), false);
+                out.button([size[0] - 20., top + 20., 20., 20.], "-", Action::Zoom(-1), false);
+            }
+        }
 
         // Top centre: the block under the pointer.
         if live && enabled("world_coords") {
@@ -5208,6 +5285,13 @@ mod tests {
         s.change_settings(st);
         assert!(s.update_minimap_lit(8.5, 8.5, 0.0, &|_, _, _| 0));
         assert_ne!(s.mini_image, plain, "dark blocks show");
+        let red = s.mini_image.clone();
+        s.change_settings(Settings { light_color: 9, ..st });
+        assert!(s.update_minimap_lit(8.5, 8.5, 0.0, &|_, _, _| 0));
+        assert_ne!(s.mini_image, red);
+        s.change_settings(Settings { light_min: 1, ..st });
+        assert!(s.update_minimap_lit(8.5, 8.5, 0.0, &|_, _, _| 0));
+        assert_eq!(s.mini_image, plain);
         s.change_settings(Settings { light_level: 0, ..st });
         assert!(s.update_minimap_lit(8.5, 8.5, 0.0, &|_, _, _| 0));
         assert_eq!(s.mini_image, plain);
@@ -5440,13 +5524,14 @@ mod tests {
         s.enlarge_key(true);
         assert!(!s.enlarged);
         s.change_settings(Settings { toggle_enlarged: false, ..s.settings() });
+        let initial = s.settings().zoom;
         s.zoom_key(true);
-        assert_eq!(s.settings().zoom, 0.5);
+        assert_eq!(s.settings().zoom, initial * 0.5);
         s.zoom_key(false);
         s.zoom_key(false);
-        assert_eq!(s.settings().zoom, 2.0);
+        assert_eq!(s.settings().zoom, initial * 2.0);
         s.set_cut(Cut::Below(31));
-        assert_eq!(s.mini_zoom(), 1.0, "closer in caves");
+        assert_eq!(s.mini_zoom(), initial, "default cave zoom doubles detail");
         assert_eq!(sky_light(6000), 15.0);
         assert_eq!(sky_light(1000), 15.0, "after sunrise");
         assert_eq!(sky_light(18000), 0.0);
@@ -5535,7 +5620,7 @@ mod tests {
     #[test]
     fn every_setting_does_something() {
         // Those the game side reads: it must read them.
-        let bridge = std::fs::read_to_string("mixins/atlas/bridge.rs").unwrap();
+        let bridge = include_str!("bridge.rs");
         const GAME_SIDE: [(&str, &str); 14] = [
             ("transparency", "settings.transparency"),
             ("minimap", "settings.minimap"),
@@ -5659,6 +5744,27 @@ mod tests {
     }
 
     #[test]
+    fn nearest_map_labels_use_opposite_sides_without_changing_hitboxes() {
+        let mut s = State::default();
+        let h = here(OVERWORLD);
+        s.open_map(Some(&h), None);
+        for (name, x) in [("Base", 40), ("Tower", 47)] {
+            s.add_temporary(&h);
+            let w = s.waypoints.iter_mut().find(|w| w.name.starts_with("Temp")).unwrap();
+            w.name = name.to_owned();
+            w.pos[0] = x;
+        }
+        let (draws, widgets) = s.screen([400., 240.], [0., 0.], Some(&h), &measure);
+        let ys = draws.iter().filter_map(|d| match d {
+            Draw::Label(name, at, ..) if name == "Base" || name == "Tower" => Some(at[1]),
+            _ => None
+        }).collect::<Vec<_>>();
+        assert_eq!(ys.len(), 2);
+        assert!((ys[0] - ys[1]).abs() >= 10.);
+        assert_eq!(widgets.iter().filter(|w| matches!(w.action, Action::MapWaypoint(_))).count(), 2);
+    }
+
+    #[test]
     fn the_world_map_pans_zooms_and_makes_waypoints_where_you_click() {
         let mut s = State::default();
         let h = here(OVERWORLD);
@@ -5670,9 +5776,18 @@ mod tests {
         let at = [300.0, 50.0];
         let before = s.map.world(at, size);
         s.scroll_by(3.0, at);
+        s.screen(size, at, Some(&h), &measure);
         let after = s.map.world(at, size);
         assert!((before[0] - after[0]).abs() < 1e-9 && (before[1] - after[1]).abs() < 1e-9);
         assert!(s.map.bpp < 1.0);
+        assert!(!s.map.follow);
+        let centre = s.map.centre;
+        let bpp = s.map.bpp;
+        s.act(Action::Zoom(-1), Some(&h));
+        assert_eq!(s.map.bpp, bpp * 2.0);
+        assert_eq!(s.map.centre, centre);
+        s.act(Action::Centre, Some(&h));
+        assert!(s.map.follow);
         // Dragging moves it and stops following.
         s.press(0, [200.0, 100.0], &[], Some(&h));
         assert!(s.drag(0, [10.0, 0.0]));

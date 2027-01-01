@@ -312,6 +312,7 @@ enum Test {
 }
 
 enum Field {
+    Entity,
     Team,
     Dimension,
     Items,
@@ -387,6 +388,17 @@ fn names(field: Field, value: &str) -> Option<Test> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(Test::Names(field, list))
+}
+
+// ETF 26.x matches the type path. Older packs also use variant for
+// coat/biome NBT values such as "ashen" or "warm". Keep those native.
+pub(super) fn matches_type(value: &str) -> bool {
+    let Some(Test::Names(_, list)) = names(Field::Entity, value) else {
+        return false;
+    };
+    list.iter().any(|(name, _)|
+        mobs::species::ALL.iter().any(|d| name.matches(d.name))
+        || matches!(name, Name::Exact(s) if s.strip_prefix("minecraft:").is_some_and(|path| mobs::species::ALL.iter().any(|d| d.name == path))))
 }
 
 fn coords(m: &Mob) -> [i32; 3] {
@@ -514,6 +526,37 @@ fn calendar(f: fn(&chrono::DateTime<chrono::Local>) -> u32, v: &str) -> Option<T
 fn parse(k: &str, v: &str) -> Option<Test> {
     match k {
         "nbt.Silent" => silent_rule(v),
+        "sodium_options:in_rain" => bool_test(
+            |g, m| {
+                let [x, y, z] = coords(m);
+                let top = (m.position.y + f64::from(m.height())).floor() as i32;
+                g.raining_at(super::BlockPos::new(x, y, z))
+                    || (y != top && g.raining_at(super::BlockPos::new(x, top, z)))
+            },
+            v,
+        ),
+        "variant" | "variants" => names(Field::Entity, v),
+        "isClientPlayer" | "clientPlayer" => bool_test(
+            |g, m| {
+                m.kind.id == "minecraft:player"
+                    && g.level
+                        .player_uuid
+                        .as_ref()
+                        .is_some_and(|id| g.persist.uuids.get(&m.id) == Some(id))
+            },
+            v,
+        ),
+        // ETF's preview UUID uses 12345 in both low words. Real entities,
+        // including mobs spawned by a spawner, are not preview instances.
+        "isSpawner" | "spawner" => bool_test(
+            |g, m| {
+                g.persist
+                    .uuids
+                    .get(&m.id)
+                    .is_some_and(|id| id[2..] == [12345, 12345])
+            },
+            v,
+        ),
         k if k.starts_with("nbtClient.") || k.starts_with("nbtVehicle.") => related(k, v),
         "minecraftVersion" => installed_version(v),
         "modLoaded" | "modsLoaded" => names(Field::Mod, v),
@@ -687,6 +730,7 @@ impl Test {
                             .is_some_and(|v| name.matches(v))
                 };
                 match field {
+                    Field::Entity => hit(&m.kind.id),
                     Field::Mod => {
                         g.settings.mods.installed.iter().any(|item| hit(&item.id))
                             || (sodium_options::features::enabled("emf")
@@ -702,13 +746,18 @@ impl Test {
                         .any(|s| hit(s) || s.strip_prefix("file/").is_some_and(hit)),
                     Field::Team => g.mob_team_of(m).is_some_and(|t| hit(&t.name)),
                     Field::Language => hit(&g.settings.language),
-                    Field::Weather => hit(if g.world.weather.thundering {
-                        "thunder"
-                    } else if g.world.weather.raining {
-                        "rain"
-                    } else {
-                        "clear"
-                    }),
+                    Field::Weather => {
+                        // Client weather packets drive the interpolated levels.
+                        // The server timer flags can stay set after /weather clear.
+                        let (rain, thunder) = g.world.weather.levels(1.0);
+                        if !g.can_have_weather() || rain <= 0.2 {
+                            hit("clear")
+                        } else if thunder > 0.9 {
+                            hit("thunder") || matches!(name, Name::Exact(s) if s == "rain")
+                        } else {
+                            hit("rain")
+                        }
+                    }
                     Field::Items => {
                         (0..8).any(|i| m.extra.equipment[i].as_ref().is_some_and(|s| hit(&s.item)))
                     }
@@ -727,7 +776,8 @@ impl Test {
             Self::Blocks(dir, solid, blocks) => {
                 let [x, y, z] = coords(m);
                 // Limit vertical lookups to one dimension's height and stop at the first matchable state.
-                for step in 1..=384 {
+                // Begin inside the mob, including water and plants at its feet.
+                for step in 0..=384 {
                     let state = g.world.block(x, y.saturating_add(step * dir), z);
                     let Some(block) = g.pack.assets.registry.state(state) else {
                         break;

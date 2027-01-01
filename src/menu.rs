@@ -47,6 +47,10 @@ enum Action {
     Toggle(usize),
     Defaults,
     Debug(DebugAction),
+    CurveGrid(Rect),
+    CurveReset,
+    CurveSlot(usize),
+    CurveClose(bool),
     Configure(usize),
     Preview,
     Filter,
@@ -112,6 +116,7 @@ impl Scroll {
 }
 #[derive(Clone, Copy)]
 enum Drag {
+    Point(usize, Rect),
     Slider(Row, Rect),
     Scroll(usize, f32),
     Fov(Rect),
@@ -137,6 +142,7 @@ pub(super) struct Menu {
     reset_since: Option<Instant>,
     pub(super) shaders: Shaders,
     debug_ui: DebugEditor,
+    curve: Option<CurveEditor>,
     mod_filter: u8,
     advanced: bool,
     radius: Option<String>,
@@ -170,6 +176,7 @@ impl Menu {
         self.page = page;
         self.recovery = None;
         self.reset_focus = None;
+        self.curve = None;
         self.reset_since = (page == "reset_keys").then(Instant::now);
         self.query.clear();
         self.focus = false;
@@ -235,11 +242,10 @@ impl Menu {
         self.read_preferences = true;
     }
     fn get(&self, key: &str) -> &str {
-        self.edits
-            .get(key)
-            .or_else(|| self.values.get(key))
-            .map(String::as_str)
-            .unwrap_or("")
+        let raw=self.edits.get(key).or_else(||self.values.get(key)).map(String::as_str).unwrap_or("");
+        if key=="x.betterGrass" && raw=="fancy" && self.get("m.grass_simple")=="true" {
+            "simple"
+        } else {raw}
     }
     fn on(&self, key: &str) -> bool {
         match key {
@@ -281,7 +287,7 @@ impl Menu {
                 self.put("g.lodDistance", if enable { radius } else { 0 }.to_string());
             }
             "grass" => {
-                let modes = ["auto", "fast", "fancy"];
+                let modes = ["auto", "fast", "fancy", "simple"];
                 if !enable {
                     let old = modes
                         .iter()
@@ -293,7 +299,7 @@ impl Menu {
                     .get("m.grass_memory")
                     .parse::<usize>()
                     .unwrap_or(0)
-                    .min(2);
+                    .min(3);
                 if enable {
                     self.edits.remove("m.grass_memory");
                 }
@@ -317,11 +323,23 @@ impl Menu {
     fn available(&self, row: Row) -> bool {
         match row.key {
             "lod" => true,
+            "m.etf_prevent_base" if self.get("m.etf_random") == "false" => false,
+            "m.etf_always_e" if self.get("m.etf_emissive") == "false" => false,
+            "m.wheel_pushback" if self.get("m.wheel_bounce") == "false" => false,
+            "m.wheel_count" if self.get("m.wheel_scale") == "1" => false,
+            "open_zoom" | "open_replay" | "open_voice" | "open_jei" => crate::panel::Panel::from_menu(row.key).is_some(),
             "g.greedyMeshing" if self.on("v.ao") || self.get("v.biomeBlendRadius") != "0" => false,
             _ => matches!(row.kind, Kind::Link(_)) || self.values.contains_key(row.key),
         }
     }
-    fn put(&mut self, key: &'static str, value: String) {
+    fn put(&mut self, key: &'static str, mut value: String) {
+        // Java Fast is Horizon's neighbour test without curved transitions.
+        // Preserve Horizon's persisted names, including its unconditional Fast.
+        if key=="x.betterGrass" {
+            let simple=value=="simple";
+            if self.on("m.grass_simple")!=simple { self.put("m.grass_simple",simple.to_string()); }
+            if simple {value="fancy".into();}
+        }
         self.error.clear();
         if self.values.get(key) == Some(&value) {
             self.edits.remove(key);
@@ -416,6 +434,7 @@ impl Menu {
                     Some("emf" | "etf" | "animatica" | "anim" | "continuity" | "ctm" | "fusion")
                 ) || (name.starts_with("grass_") && name != "grass_memory");
                 host.set_setting(ID, name, &value);
+                crate::leaves::apply_setting(host, name, &value);
                 if let Ok(n) = value.parse::<i32>() {
                     crate::features::set_number(name, n);
                 } else {
@@ -471,6 +490,24 @@ impl Menu {
         }
         match action {
             Action::Debug(a) => self.debug_press(host, a),
+            Action::CurveGrid(grid) => self.curve_click(grid,p,right),
+            Action::CurveReset => {
+                if let Some(editor)=self.curve.as_mut() { editor.points.clear(); }
+            }
+            Action::CurveSlot(i) => {
+                if let Some(editor)=self.curve.as_mut() {
+                    editor.preview=Some((editor.slot, Instant::now()));
+                    editor.slot=i;
+                }
+            }
+            Action::CurveClose(save) => self.leave_curve(host,save),
+            Action::Control(row) if matches!(row.kind, Kind::Link("swap_curve")) => {
+                self.curve=Some(CurveEditor{
+                    points:curve::points(),slot:0,preview:None,
+                    item:mod_api::Identifier::parse("minecraft:cobblestone").ok().and_then(|key|host.item_key(&key))
+                });
+                self.hits.clear();
+            }
             Action::Toggle(n) if !right => {
                 if self.picked != n {
                     self.picked = n;
@@ -591,6 +628,11 @@ impl Menu {
     }
     pub(super) fn drag_to(&mut self, p: Point) {
         match self.drag {
+            Some(Drag::Point(i, grid)) => {
+                if let Some(editor)=self.curve.as_mut() {
+                    editor.drag(grid,i,p);
+                }
+            }
             Some(Drag::Fov(b)) => {
                 let f = ((p[0] - b.0 - 4.) / (b.2 - 8.)).clamp(0., 1.);
                 self.put("v.fov", (((f * 80.).round() - 40.) / 40.).to_string());
@@ -631,7 +673,7 @@ impl Menu {
         self.drag = None;
     }
     pub(super) fn wheel(&mut self, p: Point, delta: f64, shift: bool) {
-        if !delta.is_finite() || (self.page == "iris" && self.shaders.hidden) {
+        if self.curve.is_some() || !delta.is_finite() || (self.page == "iris" && self.shaders.hidden) {
             return;
         }
         if shift
@@ -709,6 +751,14 @@ impl Menu {
     }
     pub(super) fn key(&mut self, host: &dyn ClientHost, key: &str, flags: u32) {
         let key = key.strip_prefix("key.keyboard.").unwrap_or(key);
+        if self.curve.is_some() {
+            match key {
+                "escape" => self.leave_curve(host, false),
+                "enter" | "keypad.enter" => self.leave_curve(host, true),
+                _ => {}
+            }
+            return;
+        }
         if self.in_debug_menu() {
             self.debug_key(host, key, flags);
             return;
@@ -857,6 +907,10 @@ impl Menu {
                 // Resolve artwork from the player's own game when no project icon is bundled.
                 let name = match group.sprite {
                     "sodium" => "minecraft:sea_lantern",
+                    "jei" => "minecraft:crafting_table",
+                    "armor" => "minecraft:diamond_chestplate",
+                    "capes" => "minecraft:elytra",
+                    "leaves" => "minecraft:oak_leaves",
                     "mount_hud" => "minecraft:saddle",
                     "fwa" => "minecraft:oak_door",
                     "xaero_minimap" => "minecraft:compass",
@@ -1046,6 +1100,10 @@ impl Menu {
         }
         if self.page == "mods" {
             self.mods(d, p, w, h);
+            return;
+        }
+        if self.curve.is_some() {
+            self.draw_curve(d, p, w, h);
             return;
         }
         if self.in_debug_menu() {
@@ -1301,6 +1359,8 @@ impl Menu {
             Kind::Range(_, _, _, unit) => {
                 let n = self.number(row);
                 match (row.key, n) {
+                    ("m.skin_base" | "m.skin_width" | "m.skin_head" | "m.skin_hand", _) => format!("{}.{:03}",n / 1000,n % 1000),
+                    ("m.bar_max_time", 0) => "Unlimited".into(),
                     (k, 0) if k.starts_with("m.bbe_") => "Unlimited".into(),
                     ("v.guiScale" | "g.workers", 0) => "Auto".into(),
                     ("g.uploadBudgetKiB" | "g.chunkUpdates", 0) | ("v.maxFps", 260) => {
@@ -1309,6 +1369,11 @@ impl Menu {
                     ("g.lodDistance" | "v.biomeBlendRadius", 0) => "Off".into(),
                     ("v.biomeBlendRadius", _) => format!("{}x{}", n * 2 + 1, n * 2 + 1),
                     ("g.uploadBudgetKiB", _) if n % 1024 == 0 => format!("{} MiB", n / 1024),
+                    ("m.bobby_delete_after_days", 0) => "Never".into(),
+                    ("m.etf_blink_time" | "m.etf_blink_rate", 0) => "Pack Default".into(),
+                    (key, 1) if key.starts_with("m.") && matches!(unit, " spaces" | " blocks" | " days" | " ticks") => {
+                        format!("1{}", unit.trim_end_matches('s'))
+                    }
                     _ => format!("{n}{unit}"),
                 }
             }
@@ -1440,6 +1505,7 @@ impl Menu {
 include!("screens.rs");
 include!("mods.rs");
 include!("debug_menu.rs");
+include!("curve_editor.rs");
 include!("lod.rs");
 include!("iris.rs");
 #[path = "world_menu.rs"]
@@ -1479,7 +1545,7 @@ mod tests {
             if let Some(key) = group.switch.strip_prefix("m.") {
                 assert_eq!(
                     crate::preference_default(key).as_deref(),
-                    Some("true"),
+                    Some(if matches!(key, "voice_chat" | "bobby" | "capes") { "false" } else { "true" }),
                     "{}",
                     group.name
                 );
@@ -1516,6 +1582,71 @@ mod tests {
             s.toggle_group(i);
             assert!(s.edits.is_empty(), "{}: {:?}", group.name, s.edits);
         }
+    }
+    #[test]
+    fn preference_controls_agree_with_registration_and_round_trip() {
+        let mut menu = Menu::default();
+        let mut unique = std::collections::HashSet::new();
+        for &(name, _) in crate::PREFS.iter().chain(crate::features::KEYS) {
+            assert!(unique.insert(name), "duplicate toggle: {name}");
+        }
+        for &(name, low, high, step, init) in crate::features::RANGES {
+            assert!(unique.insert(name), "duplicate setting: {name}");
+            assert!(step > 0 && (low..=high).contains(&init), "{name}");
+        }
+        for row in GROUPS.iter().flat_map(|g| g.tabs).flat_map(|tab| tab.1).copied() {
+            let Some(key) = row.key.strip_prefix("m.") else { continue };
+            let default = crate::preference_default(key).unwrap();
+            menu.values.insert(row.key.into(), default.clone());
+            let range = crate::features::RANGES.iter().find(|r| r.0 == key);
+            match row.kind {
+                Kind::Check => {
+                    assert!(range.is_none(), "{key}");
+                    menu.change(row, false);
+                    assert_ne!(menu.get(row.key), default, "{key}");
+                    menu.change(row, false);
+                }
+                Kind::Range(lo, hi, step, _) => {
+                    let &(_, min, max, tick, _) = range.unwrap();
+                    assert_eq!((lo, hi, step), (min, max, tick), "{key}");
+                    for value in [lo, hi, default.parse().unwrap()] {
+                        menu.set_number(row, value);
+                        assert_eq!(menu.number(row), value, "{key}");
+                    }
+                }
+                Kind::Choice(values) => {
+                    let &(_, low, high, step, _) = range.unwrap();
+                    let mut seen = std::collections::HashSet::new();
+                    for _ in values {
+                        menu.change(row, false);
+                        let value: i32 = menu.get(row.key).parse().unwrap();
+                        assert!(seen.insert(value) && (low..=high).contains(&value), "{key}");
+                        assert_eq!((value - low) % step, 0, "{key}");
+                    }
+                }
+                Kind::Link(_) => unreachable!(),
+            }
+            assert_eq!(menu.get(row.key), default, "{key}");
+            assert!(!menu.edits.contains_key(row.key), "{key}");
+        }
+    }
+    #[test]
+    fn grass_fast_and_fancy_have_distinct_reversible_states() {
+        let mut m=Menu::default();
+        m.receive("","","betterGrass:fancy",vec![]);
+        m.values.insert("m.grass_simple".into(),"false".into());
+        m.values.insert("m.grass_memory".into(),"0".into());
+        m.put("x.betterGrass","simple".into());
+        assert_eq!(m.get("x.betterGrass"),"simple");
+        assert_eq!(m.get("m.grass_simple"),"true");
+        let grass=GROUPS.iter().position(|g|g.switch=="grass").unwrap();
+        m.toggle_group(grass);
+        assert_eq!(m.get("x.betterGrass"),"off");
+        m.toggle_group(grass);
+        assert_eq!(m.get("x.betterGrass"),"simple");
+        m.put("x.betterGrass","fancy".into());
+        assert_eq!(m.get("m.grass_simple"),"false");
+        assert!(m.edits.is_empty());
     }
     #[test]
     fn graphs_are_exclusive_and_defaults_only_stage_this_pages_mod_choices() {
@@ -1590,8 +1721,29 @@ mod tests {
         assert_eq!(s.scroll[0].pos, 0.);
     }
     #[test]
+    fn special_values_and_unit_labels_match_the_effective_setting() {
+        let mut menu = Menu::default();
+        for (key, n, expected) in [
+            ("m.bobby_delete_after_days", 0, "Never"),
+            ("m.bobby_delete_after_days", 1, "1 day"),
+            ("m.bobby_delete_after_days", 2, "2 days"),
+            ("m.head_gap", 1, "1 space"),
+            ("m.etf_blink_time", 0, "Pack Default"),
+            ("m.etf_blink_rate", 0, "Pack Default"),
+            ("m.etf_blink_time", 1, "1 tick"),
+            ("m.minimum_free_space_below", 1, "1 block"),
+        ] {
+            let row = GROUPS.iter().flat_map(|g| g.tabs.iter().flat_map(|(_, rows)| *rows))
+                .find(|row| row.key == key).unwrap();
+            menu.values.insert(key.into(), n.to_string());
+            assert_eq!(menu.display(*row), expected, "{key}");
+        }
+    }
+    #[test]
     fn every_control_has_a_destination() {
         for group in GROUPS {
+            let [author, _, website, _, _, _] = crate::metadata::details(group.sprite);
+            assert!(!author.is_empty() && !website.is_empty(), "missing credits for {}", group.name);
             assert!(!group.tabs.is_empty());
             for (_, rows) in group.tabs {
                 assert!(!rows.is_empty());

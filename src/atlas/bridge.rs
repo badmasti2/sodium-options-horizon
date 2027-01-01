@@ -479,10 +479,11 @@ pub(super) fn frame(game: &mut Game<'_>) {
     }
 
     let close = m::with(|s| s.take_close());
-    if close {
+    let atlas = sodium_options::panel::Panel::Atlas;
+    if close && atlas.owns(game.mod_screen()) {
         game.mod_screen_close(m::ID);
     }
-    let ours = game.mod_screen() == Some(m::ID);
+    let ours = atlas.owns(game.mod_screen());
     m::with(|s| s.sync_open(ours));
 
     let Some(cut) = current_cut(game, &settings) else {

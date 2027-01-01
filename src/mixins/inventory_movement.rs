@@ -7,6 +7,7 @@ fn inventory_movement(game: &Game<'_>, input: &mut horizon_client::sprint::Keys)
         || game.title.is_some()
         || game.remote_loading()
         || game.mod_browser_typing()
+        || sodium_options::jei::taking_input()
         || (game.screen == Screen::Creative
             && (!enabled("inv_creative") || game.creative_screen.tab().search))
         || (game.screen == Screen::Inventory

@@ -1,8 +1,31 @@
 //! Sodium-style settings on the released Horizon client.
+#[cfg(test)]
+extern crate self as sodium_options;
+#[cfg(test)]
+#[path = "atlas/core.rs"]
+mod atlas_tests;
 mod appleskin;
+pub mod freecam;
+pub mod bobby;
+pub mod zoomify;
+pub mod jei;
+pub mod leaves;
+pub mod voice;
+pub mod replay;
+pub mod armor;
+pub mod capes;
+pub mod flowing;
+pub mod grass;
+pub mod regions;
+pub mod sheets;
+pub mod fusion_models;
+pub mod panel;
 pub mod better_f3;
+pub mod chat_heads;
+pub mod status;
 mod catalog;
 pub mod features;
+pub mod swap_curve;
 mod menu;
 mod metadata;
 mod mouse_tweaks;
@@ -31,6 +54,7 @@ const PREFS: &[(&str, bool)] = &[
     ("appleskin", true),
     ("show_saturation", true),
     ("show_tooltip", true),
+    ("group_labels", true),
 ];
 
 fn preference_default(name: &str) -> Option<String> {
@@ -47,7 +71,16 @@ fn preference_default(name: &str) -> Option<String> {
         })
 }
 #[derive(Default)]
-struct Mod;
+struct Mod {
+    replay: replay::ReplayStudio,
+    voice: voice::Mod,
+    zoomify: zoomify::Mod,
+    freecam: freecam::Mod,
+    bobby: bobby::Mod,
+    jei: jei::Jei,
+    leaves: leaves::Mod,
+    voice_running: AtomicBool,
+}
 
 pub struct Installed {
     pub id: String,
@@ -150,8 +183,12 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-pub fn stage_entity_rules(publish: impl FnOnce() + Send + 'static) {
-    NEXT_RULES.set(Some(<dyn mod_api::ReloadApply>::new(publish)));
+pub fn stage_entity_rules(block_heads: bool, publish: impl FnOnce() + Send + 'static) {
+    NEXT_RULES.set(Some(<dyn mod_api::ReloadApply>::new(move || {
+        publish();
+        chat_heads::set_pack_policy(block_heads);
+        features::SKIN_PACK.fetch_add(1, Ordering::Relaxed);
+    })));
 }
 
 struct EntityReload;
@@ -170,7 +207,7 @@ fn discarded_entity_reload_keeps_live_rules() {
     let value = Arc::new(AtomicUsize::new(1));
     let next = |n| {
         let value = value.clone();
-        stage_entity_rules(move || { value.store(n, Ordering::Relaxed); });
+        stage_entity_rules(false, move || { value.store(n, Ordering::Relaxed); });
         NEXT_RULES.take().unwrap()
     };
     drop(next(2));
@@ -197,7 +234,13 @@ impl Hooks for Mod {
         }
     }
 
-    fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
+    fn client_tick_post(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientTickPostEvent) {
+        self.zoomify.client_tick_post(host, event);
+        self.freecam.client_tick_post(host, event);
+        armor::tick(host);
+        capes::online::tick(host);
+        self.bobby.client_tick_post(host, event);
+        if features::enabled("jei") { self.jei.client_tick_post(host, event); }
         mouse_tweaks::tick(host);
     }
     fn container_mouse_input_pre(
@@ -233,8 +276,19 @@ impl Hooks for Mod {
     fn hud_status_layout(&self, _: &mut dyn ClientHost, e: &mut mod_api::HudStatusLayoutEvent<'_>) {
         mount_hud::update(e.facts, e.layout);
     }
-    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPostEvent<'_>) {
+    fn register_face_sprite_pickers(&self, _: &RegistrationContext, event: &mut mod_api::RegisterFaceSpritePickersEvent<'_>) {
+        grass::register(event);
+    }
+    fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPreEvent<'_>) -> Flow {
         if event.layer == "minecraft:player_health" {
+            appleskin::underlay(host, event.draw);
+        }
+        Flow::Continue
+    }
+    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPostEvent<'_>) {
+        if event.layer == "minecraft:hotbar" {
+            armor::draw(host, event.draw);
+        } else if event.layer == "minecraft:player_health" {
             appleskin::gui_layer_post(host, event);
         }
     }
@@ -268,6 +322,14 @@ impl Hooks for Mod {
         soul::damage(e);
         Flow::Continue
     }
+    fn render_player_pre(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPreEvent<'_>) -> Flow {
+        if event.who.local && features::enabled("freecam") && freecam::hide_player(host, event.player.partial) {
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
     fn render_entity_flames_pre(
         &self,
         _: &dyn ClientHost,
@@ -288,10 +350,24 @@ impl Hooks for Mod {
     ) {
         soul::remove(e.entity);
     }
+    fn server_started(&self, host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerStartedEvent) {
+        appleskin::read_rule(host);
+    }
+    fn game_rule_changed(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::GameRuleChangedEvent<'_>) {
+        if event.rule == appleskin::REGEN_RULE { appleskin::read_rule(host); }
+    }
     fn server_stopped(&self, _: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerStoppedEvent) {
+        appleskin::REGEN.store(true, std::sync::atomic::Ordering::Relaxed);
         soul::clear();
     }
     fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
+        registrar.ask_player_exhaustion();
+        self.replay.register(registrar, context);
+        self.voice.register(registrar, context);
+        self.zoomify.register(registrar, context);
+        self.freecam.register(registrar, context);
+        self.jei.register(registrar, context);
+        self.leaves.register(registrar, context);
         for (key, label, binding) in [
             ("map", "World Map", "key.keyboard.m"),
             ("create", "New Waypoint", "key.keyboard.b"),
@@ -320,6 +396,12 @@ impl Hooks for Mod {
             );
         }
         features::update("reduced", saved("reduced").as_deref() == Some("true"));
+        swap_curve::load(&saved(swap_curve::SETTING).unwrap_or_default());
+        if let Err(e) = registrar.register_setting(SettingSpec::text_list(
+            swap_curve::SETTING, "Smooth Swapping curve points", [""; 0], 1024,
+        )) {
+            eprintln!("Smooth Swapping curve setting: {e:?}");
+        }
         better_f3::load(&saved(better_f3::SETTING).unwrap_or_default());
         if let Err(e) = registrar.register_setting(SettingSpec::text_list(
             better_f3::SETTING,
@@ -347,6 +429,7 @@ impl Hooks for Mod {
             }
         }
         for (name, on) in PREFS.iter().copied().chain(features::KEYS.iter().copied()) {
+            if name == "group_labels" { continue; } // Registered with the voice engine.
             let key = format!("sodium_options.{}", name);
             if let Err(e) = registrar.register_setting(SettingSpec::toggle(name, key, on)) {
                 eprintln!("Sodium Options preference {name}: {e:?}");
@@ -376,14 +459,34 @@ impl Hooks for Mod {
             } else {
                 h - height - 6.
             };
-            if features::enabled("reload_track") {
-                event.draw.fill([x, y, width, height], 0x88000000);
+            static START: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+            let color = features::reload_color(
+                [0xffffff, 0x94e4d3, 0xffcc55, 0x66aaff, 0xce8dff][features::number("reload_color") as usize],
+                features::enabled("reload_rgb"),
+                features::enabled("reload_fade"),
+                event.progress, START.elapsed().as_secs_f32(),
+            );
+            let kind = features::number("reload_type");
+            if kind == 0 {
+                if features::enabled("reload_track") {
+                    let track = (color >> 24) * 136 / 255;
+                    event.draw.fill([x, y, width, height], track << 24);
+                }
+                event.draw.fill([x, y, width * event.progress.clamp(0., 1.), height], color);
+            } else {
+                let mut line: &str = &event.line;
+                if line.is_empty() || event.draw.text_width(line) + 10. > w {
+                    line = "Reloading resources...";
+                }
+                let len = event.draw.text_width(line);
+                let left = ((w - len) * 0.5).floor();
+                let top = if kind == 1 { 70f32.min(h - 12.) } else { (h - h / 3.).floor() };
+                if kind == 2 {
+                    let alpha = (color >> 24) * 3 / 5;
+                    event.draw.fill([left - 4., top - 3., len + 8., 14.], alpha << 24);
+                }
+                event.draw.text(line, [left, top], color, true);
             }
-            let color = [0xffffffff, 0xff94e4d3, 0xffffcc55, 0xff66aaff, 0xffce8dff]
-                [features::number("reload_color") as usize];
-            event
-                .draw
-                .fill([x, y, width * event.progress.clamp(0., 1.), height], color);
         }
         Flow::Cancel
     }
@@ -464,6 +567,7 @@ impl Hooks for Mod {
             features::update(key, host.setting_bool(key).unwrap_or(default));
         }
         if event.screen.id == "title" {
+            swap_curve::load(&host.setting_text_list(swap_curve::SETTING).unwrap_or_default().concat());
             better_f3::load(
                 &host
                     .setting_text_list(better_f3::SETTING)
@@ -502,10 +606,14 @@ impl Hooks for Mod {
     }
     fn screen_render_post(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenRenderPostEvent<'_>,
     ) {
-        worlds::indicator(event.draw);
+        if features::enabled("replay_mod") { self.replay.screen_render_post(host, event); }
+        if features::enabled("voice_chat") { self.voice.screen_render_post(host, event); }
+        if features::enabled("zoomify") { self.zoomify.screen_render_post(host, event); }
+        if features::enabled("jei") { self.jei.screen_render_post(host, event); }
+        worlds::indicator(host, event.draw);
         if event.screen.id == "title" {
             ui().title_buttons(event.draw, event.screen.mouse);
         } else if event.screen.id == "paused" && features::enabled("mod_menu") {
@@ -524,6 +632,10 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_mouse_button_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.screen_mouse_button_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_mouse_button_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("jei") && matches!(self.jei.screen_mouse_button_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         if statistics::on(event.screen.id)
             && statistics::with(|v| v.press(event.screen.mouse, event.button))
         {
@@ -556,14 +668,20 @@ impl Hooks for Mod {
         }
         if event.button == 0 || event.button == 1 {
             state.press(host, p, event.button == 1);
+        } else if event.button == 3 {
+            state.curve_extra_button(p);
         }
         Flow::Cancel
     }
     fn screen_mouse_button_released_pre(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_mouse_button_released_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.screen_mouse_button_released_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_mouse_button_released_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("jei") && matches!(self.jei.screen_mouse_button_released_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         if worlds::modal(event.screen.id) {
             return Flow::Cancel;
         }
@@ -583,9 +701,12 @@ impl Hooks for Mod {
     }
     fn screen_mouse_dragged_pre(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseDraggedPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_mouse_dragged_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.screen_mouse_dragged_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_mouse_dragged_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         if worlds::modal(event.screen.id) {
             return Flow::Cancel;
         }
@@ -605,9 +726,13 @@ impl Hooks for Mod {
     }
     fn screen_mouse_scrolled_pre(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenMouseScrolledPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_mouse_scrolled_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.screen_mouse_scrolled_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_mouse_scrolled_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("jei") && matches!(self.jei.screen_mouse_scrolled_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         if worlds::modal(event.screen.id) {
             return Flow::Cancel;
         }
@@ -631,9 +756,12 @@ impl Hooks for Mod {
     }
     fn screen_char_typed_pre(
         &self,
-        _: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut mod_api::ScreenCharTypedPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("voice_chat") && matches!(self.voice.screen_char_typed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_char_typed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("jei") && matches!(self.jei.screen_char_typed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         if worlds::modal(event.screen.id) {
             return Flow::Cancel;
         }
@@ -663,6 +791,10 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut mod_api::ScreenKeyPressedPreEvent<'_>,
     ) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_key_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.screen_key_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.screen_key_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("jei") && matches!(self.jei.screen_key_pressed_pre(host, event), Flow::Cancel) { return Flow::Cancel; }
         let flags = platform::edit_flags(event.modifiers);
         if statistics::on(event.screen.id)
             && statistics::with(|v| v.key(event.key, flags & 2 != 0))
@@ -718,5 +850,185 @@ impl Hooks for Mod {
         } else {
             None
         }
+    }
+    fn register_client_commands(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::RegisterClientCommandsEvent<'_>) {
+        self.replay.register_client_commands(host, event);
+        self.voice.register_client_commands(host, event);
+        self.zoomify.register_client_commands(host, event);
+    }
+    fn command(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::CommandEvent<'_>) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("voice_chat") && matches!(self.voice.command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("zoomify") && matches!(self.zoomify.command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("falling_leaves") && matches!(self.leaves.command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn client_tick_pre(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientTickPreEvent) {
+        self.replay.client_tick_pre(host, event);
+        if features::enabled("voice_chat") {
+            self.voice_running.store(true, Ordering::Relaxed);
+            self.voice.client_tick_pre(host, event);
+        } else if self.voice_running.swap(false, Ordering::Relaxed) {
+            self.voice.disconnect(host);
+        }
+        if features::enabled("falling_leaves") { self.leaves.client_tick_pre(host, event); }
+    }
+    fn replay_opened(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ReplayOpenedEvent<'_>) {
+        if features::enabled("replay_mod") { self.replay.replay_opened(host, event); }
+    }
+    fn replay_advanced(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ReplayAdvancedEvent) {
+        if features::enabled("replay_mod") { self.replay.replay_advanced(host, event); }
+    }
+    fn sky_environment(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::SkyEnvironmentEvent) {
+        if features::enabled("replay_mod") { self.replay.sky_environment(host, event); }
+    }
+    fn replay_open_failed(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ReplayOpenFailedEvent<'_>) {
+        if features::enabled("replay_mod") { self.replay.replay_open_failed(host, event); }
+    }
+    fn replay_closed(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ReplayClosedEvent<'_>) {
+        self.replay.replay_closed(host, event);
+    }
+    fn screen_transparent_background(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::ScreenTransparentBackgroundEvent<'_>) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.screen_transparent_background(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn camera_pose(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::CameraPoseEvent<'_>) {
+        if features::enabled("replay_mod") { self.replay.camera_pose(host, event); }
+        if features::enabled("freecam") { self.freecam.camera_pose(host, event); }
+    }
+    fn camera_roll(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::CameraRollEvent) {
+        if features::enabled("replay_mod") { self.replay.camera_roll(host, event); }
+    }
+    fn compute_fov(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::ComputeFovEvent) {
+        if features::enabled("replay_mod") { self.replay.compute_fov(host, event); }
+    }
+    fn render_hand(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::RenderHandEvent<'_, '_>) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.render_hand(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn camera_detached(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::CameraDetachedEvent) -> Option<bool> {
+        if features::enabled("replay_mod") { return self.replay.camera_detached(host, event); }
+        None
+    }
+    fn player_turn(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::PlayerTurnEvent) -> Flow {
+        if features::enabled("replay_mod") && matches!(self.replay.player_turn(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn submit_custom_geometry(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {
+        if features::enabled("replay_mod") { self.replay.submit_custom_geometry(host, event); }
+    }
+    fn register_gui_layers(&self, host: &mod_api::RegistrationContext, event: &mut mod_api::RegisterGuiLayersEvent<'_>) {
+        self.voice.register_gui_layers(host, event);
+    }
+    fn client_packet(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {
+        if features::enabled("voice_chat") { self.voice.client_packet(host, event); }
+    }
+    fn client_stopping(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientStoppingEvent) {
+        if features::enabled("voice_chat") { self.voice.client_stopping(host, event); }
+    }
+    fn setting_changed(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::SettingChangedEvent<'_>) {
+        if features::enabled("voice_chat") { self.voice.setting_changed(host, event); }
+        self.leaves.setting_changed(host, event);
+    }
+    fn input_key(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::InputKeyEvent<'_>) {
+        if features::enabled("voice_chat") { self.voice.input_key(host, event); }
+    }
+    fn mouse_button_post(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::MouseButtonPostEvent) {
+        if features::enabled("voice_chat") { self.voice.mouse_button_post(host, event); }
+    }
+    fn render_gui_post(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::RenderGuiPostEvent<'_>) {
+        if features::enabled("voice_chat") { self.voice.render_gui_post(host, event); }
+    }
+    fn gui_layer_draw(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::GuiLayerDrawEvent<'_>) {
+        if features::enabled("voice_chat") { self.voice.gui_layer_draw(host, event); }
+    }
+    fn render_frame_post(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::RenderFramePostEvent) {
+        armor::end_frame();
+        if features::enabled("zoomify") { self.zoomify.render_frame_post(host, event); }
+    }
+    fn screen_closing(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::ScreenClosingEvent<'_>) {
+        if features::enabled("zoomify") { self.zoomify.screen_closing(host, event); }
+        self.jei.screen_closing(host, event);
+    }
+    fn movement_input(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::MovementInputEvent) {
+        if features::enabled("freecam") { self.freecam.movement_input(host, event); }
+    }
+    fn mouse_scrolling(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::MouseScrollingEvent) -> Flow {
+        if features::enabled("freecam") && matches!(self.freecam.mouse_scrolling(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn client_chunk_load(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientChunkLoadEvent<'_>) {
+        self.bobby.client_chunk_load(host, event);
+    }
+    fn client_chat_received(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientChatReceivedEvent<'_>) -> Flow {
+        if chat_heads::active() && !event.overlay {
+            if event.system && features::enabled("head_system") && features::enabled("head_aliases")
+                && let Ok(text) = host.text_string(event.message)
+                && let Some((nick, real)) = chat_heads::alias_line(&text)
+                && let Some(roster) = host.client_session().client_player_infos()
+            {
+                chat_heads::remember(nick, real, roster.iter().map(|info| {
+                    (info.player.name.as_str(), info.player.uuid)
+                }));
+            }
+            let line = if event.system || event.sender == 0 { None } else { host.text_string(event.message).ok() };
+            chat_heads::received(line.as_deref(), event.sender);
+        }
+        Flow::Continue
+    }
+    fn client_level_unload(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientLevelUnloadEvent<'_>) {
+        freecam::exit(host);
+        armor::clear();
+        capes::online::clear();
+        self.bobby.client_level_unload(host, event);
+    }
+    fn client_disconnecting(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::ClientDisconnectingEvent) {
+        chat_heads::clear();
+        if self.voice_running.swap(false, Ordering::Relaxed) {
+            self.voice.stop_session(host);
+        }
+        self.jei.client_disconnecting(host, event);
+    }
+    fn client_http_response(&self, _: &mut dyn ClientHost, event: &mut mod_api::ClientHttpResponseEvent<'_>) {
+        if event.token == 0x43415045 {
+            capes::online::response(event.ticket, event.outcome);
+        }
+    }
+    fn client_resources_reloaded(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientResourcesReloadedEvent) {
+        capes::online::refresh();
+        self.jei.client_resources_reloaded(host, event);
+    }
+    fn recipes_received(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::RecipesReceivedEvent<'_>) {
+        self.jei.recipes_received(host, event);
+    }
+    fn datapack_sync(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
+        self.jei.datapack_sync(host, event);
+    }
+    fn register_commands(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::RegisterCommandsEvent<'_>) {
+        self.jei.register_commands(host, event);
+        self.leaves.register_commands(host, event);
+    }
+    fn run_mod_command(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::RunModCommandEvent<'_>) -> Flow {
+        if features::enabled("jei") && matches!(self.jei.run_mod_command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        if features::enabled("falling_leaves") && matches!(self.leaves.run_mod_command(host, event), Flow::Cancel) { return Flow::Cancel; }
+        Flow::Continue
+    }
+    fn register_configs(&self, host: mod_api::HostSide, event: &mut mod_api::RegisterConfigsEvent<'_>) {
+        self.leaves.register_configs(host, event);
+    }
+    fn config_loading(&self, host: mod_api::HostSide, event: &mut mod_api::ConfigLoadingEvent<'_>) {
+        self.leaves.config_loading(host, event);
+    }
+    fn config_reloading(&self, host: mod_api::HostSide, event: &mut mod_api::ConfigReloadingEvent<'_>) {
+        self.leaves.config_reloading(host, event);
+    }
+    fn register_particle_providers(&self, host: &mod_api::RegistrationContext, event: &mut mod_api::RegisterParticleProvidersEvent<'_>) {
+        self.leaves.register_particle_providers(host, event);
+    }
+    fn block_animate_tick(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::BlockAnimateTickEvent<'_>) {
+        if features::enabled("falling_leaves") { self.leaves.block_animate_tick(host, event); }
+    }
+    fn client_player_destroyed_block(&self, host: &mut dyn mod_api::ClientHost, event: &mut mod_api::ClientPlayerDestroyedBlockEvent) {
+        if features::enabled("falling_leaves") { self.leaves.client_player_destroyed_block(host, event); }
     }
 }

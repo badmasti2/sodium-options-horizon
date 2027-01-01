@@ -1,13 +1,26 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.3.4"
+version = "2.0.1"
 description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
+namespaces = [
+    "bobby_horizon",
+    "capes",
+    "fallingleaves",
+    "flowing_capes",
+    "freecam_plus",
+    "jei_hzn",
+    "replay_studio",
+    "voicechat",
+    "zoomify",
+    "zoomify_yacl",
+]
 
 [native]
+http = true
 game = "26.4.1"
 horizon = "66610a21ef0f07dd79a9c333f58d96a10c3b4186"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
@@ -180,6 +193,7 @@ ordinal = 0
 require = 1
 bindings = [
  { name = "value", ty = "Text", value = "$value" },
+ { name = "message", ty = "&Message", value = "message" },
 ]
 
 [[native.module]]
@@ -520,6 +534,20 @@ name = "sodium_debug"
 source = "src/debug_view.rs"
 
 [[native.mixin]]
+id = "recipe_position"
+target = "horizon_client::game::advancements::Game<'_>::draw_toasts"
+kind = "MODIFY_ARG"
+helper = "src/mixins/recipe_position.rs"
+selector = "self.draw_toast"
+ordinal = 0
+require = 1
+argument = 2
+bindings = [
+ { name = "y", ty = "f32", value = "$value" },
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
 id = "advancement_card"
 target = "horizon_client::game::advancements::Game<'_>::draw_toast"
 kind = "HEAD"
@@ -534,14 +562,15 @@ bindings = [
 [[native.mixin]]
 id = "advancement_chime"
 target = "horizon_client::game::advancements::Game<'_>::add_advancement_toast"
-kind = "BEFORE_CALL"
+kind = "MODIFY_EXPRESSION_VALUE"
 helper = "src/mixins/advancement_chime.rs"
-selector = "self.adv.toasts.push_back"
+selector = "self.add_toast(kind, &mut toast.title, &mut toast.description)"
 ordinal = 0
 require = 1
 bindings = [
+ { name = "admitted", ty = "bool", value = "$value" },
  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
- { name = "toast", ty = "&Toast", value = "&toast" },
+ { name = "toast", ty = "&mut Toast", value = "&mut toast" },
 ]
 
 [[native.module]]
@@ -554,6 +583,23 @@ source = "src/stats_view.rs"
 id = "stat_mob"
 kind = "INVOKE"
 target = "horizon_client::game::mount_menu::Game<'_>::draw_mob_preview"
+
+[[native.mixin]]
+id = "stat_look"
+target = "horizon_client::game::mount_menu::Game<'_>::draw_mob_preview"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/stat_look.rs"
+selector = "self.cursor.pixel()"
+ordinal = 0
+require = 1
+bindings = [
+ { name = "value", ty = "(f32, f32)", value = "$value" },
+ { name = "game", ty = "&Game<'_>", value = "&*self" },
+ { name = "x0", ty = "f32", value = "x0" },
+ { name = "y0", ty = "f32", value = "y0" },
+ { name = "x1", ty = "f32", value = "x1" },
+ { name = "y1", ty = "f32", value = "y1" },
+]
 
 [[native.mixin]]
 id = "stat_panel"
@@ -1078,4 +1124,278 @@ helper = "src/mixins/local_entity_flags.rs"
 bindings = [
     {name="game", ty="&Game<'_>", value="game"},
     {name="mob", ty="&Mob", value="m"}
+]
+
+[[native.mixin]]
+id = "freecam_turn"
+target = "horizon_client::game::perspective::Game<'_>::turn_player"
+kind = "HEAD"
+cancellable = true
+helper = "src/freecam/turn.rs"
+bindings = [
+    { name = "xo", ty = "f64", value = "xo" },
+    { name = "yo", ty = "f64", value = "yo" },
+]
+
+[[native.module]]
+id = "bobby_bobby"
+file = "crates/horizon-client/src/game/network/remote_chunks.rs"
+name = "fnr_bobby"
+source = "src/bobby/bobby.rs"
+
+[[native.mixin]]
+id = "bobby_forget"
+target = "horizon_client::game::remote::level_state::Game<'_>::forget_remote_columns_body"
+kind = "HEAD"
+helper = "src/bobby/forget.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "gone", ty = "&mut horizon_client::fast_hash::FxHashSet<(i32, i32)>", value = "&mut *gone" },
+    { name = "keep_terrain", ty = "bool", value = "keep_terrain" },
+]
+
+[[native.mixin]]
+id = "bobby_update"
+target = "horizon_client::game::world_update::Game<'_>::update_world"
+kind = "HEAD"
+helper = "src/bobby/update.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "zoomify_fov_zoom"
+target = "horizon_client::game::fov::Game<'_>::fov_degrees"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.zoomed_fov_degrees(fov)"
+require = 1
+ordinal = 0
+helper = "src/zoomify/fov_zoom.rs"
+bindings = [
+    { name = "value", ty = "f32", value = "$value" },
+    { name = "partial", ty = "f32", value = "partial" },
+]
+
+[[native.mixin]]
+id = "zoomify_hud_fov_zoom"
+target = "horizon_client::game::fov::Game<'_>::hud_fov_degrees"
+kind = "RETURN"
+helper = "src/zoomify/hud_fov_zoom.rs"
+bindings = [
+    { name = "partial", ty = "f32", value = "partial" },
+    { name = "result", ty = "f32", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_view_bobbing"
+target = "horizon_client::game::fov::Game<'_>::bob_matrix"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.avatar.interpolated_bob(partial)"
+require = 1
+ordinal = 0
+helper = "src/zoomify/view_bobbing.rs"
+bindings = [
+    { name = "value", ty = "f32", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_fov_modifier"
+target = "horizon_client::game::extras::Game<'_>::zoomed_fov_target"
+kind = "RETURN"
+helper = "src/zoomify/fov_modifier.rs"
+bindings = [
+    { name = "result", ty = "f32", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_facts"
+target = "horizon_client::game::fov::Game<'_>::tick_fov"
+kind = "HEAD"
+helper = "src/zoomify/facts.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "zoomify_overlay_scope"
+target = "horizon_client::game::render_tick::Game<'_>::screen_quads"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.scoping()"
+require = 1
+ordinal = 0
+helper = "src/zoomify/overlay_scope.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_hud_scope"
+target = "horizon_client::game::fov::Game<'_>::advance_spyglass"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.scoping()"
+require = 1
+ordinal = 0
+helper = "src/zoomify/hud_scope.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_camera_overlays"
+target = "horizon_client::game::render_tick::Game<'_>::ask_camera_overlay"
+kind = "HEAD"
+cancellable = true
+helper = "src/zoomify/camera_overlays.rs"
+bindings = [
+]
+
+[[native.mixin]]
+id = "zoomify_look_time"
+target = "horizon_client::game::pointer_capture::Game<'_>::apply_mouse_look"
+kind = "MODIFY_ARG"
+selector = "self.mouse.handle_accumulated_movement"
+require = 1
+ordinal = 0
+argument = 0
+helper = "src/zoomify/look_time.rs"
+bindings = [
+    { name = "value", ty = "f64", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_look_options"
+target = "horizon_client::game::pointer_capture::Game<'_>::apply_mouse_look"
+kind = "MODIFY_ARG"
+selector = "self.mouse.handle_accumulated_movement"
+require = 1
+ordinal = 0
+argument = 3
+helper = "src/zoomify/look_options.rs"
+bindings = [
+    { name = "value", ty = "LookOptions", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_scroll_zoom"
+target = "horizon_client::game::play_input::Game<'_>::hotbar_scroll_canceled"
+kind = "RETURN"
+helper = "src/zoomify/scroll_zoom.rs"
+bindings = [
+    { name = "steps", ty = "[i32; 2]", value = "steps" },
+    { name = "result", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_sound_use_spyglass"
+target = "horizon_client::game::fov::Game<'_>::use_spyglass"
+kind = "BEFORE_CALL"
+selector = "self.audio.play"
+require = 1
+ordinal = 0
+cancellable = true
+helper = "src/zoomify/sound_use_spyglass.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "zoomify_sound_stop_spyglass"
+target = "horizon_client::game::fov::Game<'_>::stop_spyglass"
+kind = "BEFORE_CALL"
+selector = "self.audio.play"
+require = 1
+ordinal = 0
+cancellable = true
+helper = "src/zoomify/sound_stop_spyglass.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "zoomify_hud_layers"
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "MODIFY_VARIABLE"
+variable = { name = "show_hud", ordinal = 0, at = "STORE" }
+require = 1
+ordinal = 0
+helper = "src/zoomify/hud_layers.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_sleep_overlay"
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "hud_overlays::sleep_overlay(wi, hi, self.sleep_timer as i32)"
+require = 1
+ordinal = 0
+helper = "src/zoomify/sleep_overlay.rs"
+bindings = [
+    { name = "value", ty = "Vec<horizon_client::hud_layout::GuiDraw>", value = "$value" },
+]
+
+[[native.mixin]]
+id = "zoomify_toasts"
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "MODIFY_ARG"
+selector = "self.draw_every_toast"
+argument = 1
+require = 1
+ordinal = 0
+helper = "src/zoomify/toasts.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "zoomify_close_config_screen"
+target = "horizon_client::game::native_hooks::Game<'_>::close_mod_screen"
+kind = "HEAD"
+cancellable = true
+helper = "src/zoomify/close_config_screen.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "flowing_beginn"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "HEAD"
+priority = 1000
+helper = "src/flowing/beginn.rs"
+bindings = [
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
+
+[[native.mixin]]
+id = "flowing_umhang"
+target = "horizon_client::game::perspective::Game::player_cape_geometry"
+kind = "RETURN"
+priority = 200
+helper = "src/flowing/umhang.rs"
+bindings = [
+    { name = "fertig", ty = "()", value = "$value" },
+    { name = "m", ty = "&Mob", value = "&*m" },
+    { name = "camera", ty = "glam::DVec3", value = "camera" },
+    { name = "partial", ty = "f32", value = "partial" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
+
+[[native.module]]
+id = "capes_bridge"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_capes"
+source = "src/capes/game_frame.rs"
+
+[[native.mixin]]
+id = "capes_after_skin_upload"
+target = "horizon_client::game::remote::Game::update_remote_skins"
+kind = "RETURN"
+helper = "src/capes/after_skins.rs"
+bindings = [
+    { name = "done", ty = "()", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
 ]

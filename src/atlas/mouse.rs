@@ -7,7 +7,7 @@ fn atlas_mouse(
     canceled: &mut bool,
 ) {
     use crate::game::atlas_mod as m;
-    if game.mod_screen() != Some(m::ID) {
+    if !sodium_options::panel::Panel::Atlas.owns(game.mod_screen()) {
         return;
     }
     *canceled = true;

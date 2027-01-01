@@ -78,3 +78,20 @@ The Java projects below are references for the Rust integrations. BetterF3 modul
 | [More Chat History](https://github.com/JackFred2/MoreChatHistory/tree/b5e8bd8a46f0ac2c458427f4682a5d55e7e4276a) | JackFred2 | CC0-1.0 |
 | [Sodium Dynamic Lights](https://github.com/txnimc/SodiumDynamicLights/tree/e8fac07765da4273c25c16bd508b09bbe90550cc) | txnimc | MIT |
 | [Status Effect Bars](https://github.com/A5b84/status-effect-bars/tree/c67ecb869a4c575137d2087cf7be4db92ec964a3) | A5b84 | LGPL-3.0 |
+
+## Desktop 2.0.1
+
+The 2.0.1 distribution adapts the following projects. The source revisions, modification notices and upstream licence texts are in [LICENSE](../LICENSE). The MIT grant for this project applies to original work only. The source archive includes the modified libraries and scripts to rebuild the combined mod. The public voice panel and symbols are original pixel graphics. No Simple Voice Chat JAR textures are distributed.
+
+- [Freecam+ 2.0.1](https://github.com/umbx-dot/horizon-freecam/tree/f4509d8755ad3ee694928ac9325744e4711bce69)
+- [Bobby Horizon 0.1.6](https://github.com/zclut/bobby-horizon/tree/0bc925b9196f3269f76b3b42f911dac8b2dda2b4)
+- [Zoomify 2.17.2-horizon.2](https://github.com/ItsTheLemon/horizon-zoomify/tree/90f184b7a4961e4ea709dbb7d9e1b622380dc18d)
+- [Hipped´s Just Enough Items for Horizon 0.10.12](https://github.com/HippedPainter68/hippeds-jei/tree/4b0f4bb48744a7b2d01286e5781efd938858490d)
+- [Falling Leaves 0.22.3](https://github.com/AdLf0208/fallingleaves/tree/214f0ffb744dff027a42a6faba4aa1e72eea31bd)
+- [Horizon Voice Chat 2.0.0](https://github.com/Nirokx/horizon-voice-chat/tree/ca2c18fdff02168053e76c470e12f0680b6c3438)
+- [Replay Studio 0.2.1](https://github.com/horizon-rust/horizon-mods/tree/850272bff6f5eae67d04af3b207ad97d0f5e670e/native/replay-studio)
+- [ukus_armor_hud 1.0.0](https://github.com/Sparticle62ops/horizon-ukus-armor-hud/tree/2adedf1f23c2f748bce15ab07df52b40619cde71)
+- [Capes 1.0.1](https://github.com/Sparticle62ops/horizon-capes/tree/2f965ee987008d1953f2a72b8b77ffc30c410200)
+- [Flowing Capes 1.2.4](https://github.com/GePandaYT/horizon-mods/tree/c25ed41dd153a886eb70eb98dddbc7d7a3448343/flowing_capes)
+
+See the [Android Wasm edition](../android-wasm/README.md) for the separate mobile notices.

@@ -26,6 +26,8 @@ fn advancement_card(
         7 => (0xffefc68a, 0xff70573d, 0xff392820),
         _ => (0xff999999, 0xff393939, 0xff161616),
     };
+    let [accent, edge, base, shade] =
+        [accent, edge, base, shade].map(sodium_options::features::hud_abgr);
     let motion = if enabled("toast_animation") {
         number("toast_motion")
     } else {
@@ -49,16 +51,46 @@ fn advancement_card(
     let h = ((bottom - 6.) / total - spacing).clamp(32., number("toast_height") as f32);
     let width = (number("toast_width") as f32).min(batch.width - 4.);
     let anchor = number("toast_anchor");
-    let mut x = match anchor {
-        2 => 4.,
-        3 => batch.width - width - 4.,
+    let bottom_up = matches!(anchor, 1 | 7 | 8);
+    let step = h + spacing;
+    let stack = total * step - spacing;
+    let x = match anchor {
+        2 | 4 | 7 => 4.,
+        3 | 6 | 8 => batch.width - width - 4.,
         _ => (batch.width - width) * 0.5,
     };
-    let mut y = if anchor == 1 {
-        bottom - h - before * (h + spacing)
-    } else {
-        4. + before * (h + spacing)
+    let top = match anchor {
+        1 | 7 | 8 => bottom - stack,
+        4..=6 => (batch.height - stack) * 0.5,
+        _ => 4.,
     };
+    // Clamp the whole stack. Clamping each card makes offset cards overlap.
+    let mut x = (x + number("toast_offset_x") as f32).clamp(2., (batch.width - width - 2.).max(2.));
+    let mut floor = 2.0f32;
+    if game.screen == crate::game::Screen::Playing {
+        if matches!(anchor, 2 | 3 | 4 | 6) {
+            floor = crate::game::ui_motion::top_corners(game)[matches!(anchor, 3 | 6) as usize].max(2.);
+        } else if anchor == 0 && number("toast_offset_x") == 0 && number("toast_offset_y") == 0 {
+            let panel = crate::game::ui_motion::panel_bottom(game);
+            if panel > 0 {
+                // The frame panel is drawn later. Leave a stable gap even as its digits change.
+                let occupied = game.gui.atlas.font.width("cpu 000.0  gpu 000.0  wait 000.0 ms").max(120.) + 10.;
+                let last = batch.width - width - occupied;
+                if last >= 2. {
+                    x = x.min(last);
+                } else {
+                    floor = panel as f32;
+                }
+            }
+        }
+    }
+    let limit = (bottom - stack).max(2.);
+    let mut y = (top + number("toast_offset_y") as f32).clamp(floor.min(limit), limit)
+        + if bottom_up {
+            total - 1. - before
+        } else {
+            before
+        } * step;
     let icon_delta = match motion {
         1 => {
             y -= (1. - progress) * 80.;
@@ -73,7 +105,7 @@ fn advancement_card(
             0.
         }
         _ => {
-            y += if anchor == 1 {
+            y += if bottom_up {
                 (1. - progress) * 100.
             } else {
                 -(1. - progress) * 100.
@@ -143,7 +175,7 @@ fn advancement_card(
     }
     if game.screen != crate::game::Screen::Playing && enabled("toast_transparent") {
         for vertex in &mut batch.vertices[first..] {
-            vertex.color = (vertex.color & 0x00ffffff) | (((vertex.color >> 24) * 2 / 5) << 24);
+            vertex.color = (vertex.color & 0x00ffffff) | (((vertex.color >> 24) / 2) << 24);
         }
     }
     std::ops::ControlFlow::Break(())

@@ -327,6 +327,35 @@ pub fn load(raw: &str) {
     *LAYOUT.write().unwrap_or_else(|err| err.into_inner()) = Layout::parse(raw).unwrap_or_default();
 }
 
+/// Keep the requested scale while both columns fit. Never force a font that
+/// was legible below one physical pixel per glyph pixel.
+pub fn fitting_scale(
+    requested: f32,
+    physical_scale: f32,
+    width: i32,
+    available: [i32; 2],
+    columns: [[i32; 2]; 2],
+) -> f32 {
+    let required = columns[0][0] + columns[1][0] + 4;
+    let mut fit = width as f32 / required.max(1) as f32;
+    for (height, [_, lines]) in available.into_iter().zip(columns) {
+        if lines > 0 {
+            fit = fit.min(height.max(0) as f32 / lines as f32);
+        }
+    }
+    requested.min(fit.max(1. / physical_scale.max(1.)))
+}
+
+#[test]
+fn columns_leave_room_for_chat_and_long_hardware_names() {
+    let small = [[180, 200], [260, 150]];
+    assert_eq!(fitting_scale(1., 3., 500, [260, 260], small), 1.);
+    assert_eq!(fitting_scale(1., 3., 500, [100, 260], small), 0.5);
+    assert_eq!(fitting_scale(2., 2., 333, [300, 300], small), 0.75);
+    assert_eq!(fitting_scale(0.25, 2., 250, [120, 90], small), 0.25);
+    assert_eq!(fitting_scale(1., 3., 500, [0, 0], [[0, 0]; 2]), 1.);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

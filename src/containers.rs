@@ -72,10 +72,10 @@ pub fn tooltip(game: &Game<'_>, stack: &ItemStack, x: f32, y: f32) -> bool {
         return false;
     }
     let mode = sodium_options::features::number("box_mode");
-    let full = game.modifiers.alt_key()
-        || (mode == 2 && !game.has_shift_down())
-        || (mode == 3 && game.has_shift_down());
-    let show = full || game.has_shift_down() || matches!(mode, 1 | 2);
+    let (show, full) = sodium_options::features::box_preview(mode, game.has_shift_down(), game.modifiers.alt_key());
+    if !show && !enabled("box_hints") {
+        return false;
+    }
     let mut slots: Vec<Option<ItemStack>> = Vec::new();
     if full {
         let n = if is_box {
@@ -95,18 +95,24 @@ pub fn tooltip(game: &Game<'_>, stack: &ItemStack, x: f32, y: f32) -> bool {
             }
         }
     } else if show {
-        for (_, item) in contents.iter().take(256) {
-            if let Some(existing) = slots
-                .iter_mut()
-                .flatten()
-                .find(|it| it.item == item.item && it.damage == item.damage && it.same_extra(item))
-            {
+        let merge = sodium_options::features::number("box_merge");
+        // Component order can differ from the slot order, especially for custom items.
+        let mut entries = contents.iter().take(256).collect::<Vec<_>>();
+        entries.sort_by_key(|(i, _)| *i);
+        for (_, item) in entries {
+            if let Some(existing) = slots.iter_mut().flatten().find(|it| {
+                it.item == item.item && (merge != 0 || (it.damage == item.damage && it.same_extra(item)))
+            }) {
                 existing.count = existing.count.saturating_add(item.count);
+            } else if merge == 2 {
+                slots.push(Some(ItemStack::new(&item.item, item.count)));
             } else {
                 slots.push(Some(item.clone()));
             }
         }
-        slots.sort_by_key(|s| std::cmp::Reverse(s.as_ref().map_or(0, |v| v.count)));
+        if sodium_options::features::number("box_order") == 0 {
+            slots.sort_by_key(|s| std::cmp::Reverse(s.as_ref().map_or(0, |v| v.count)));
+        }
     }
     let max_cols = if full {
         9
@@ -136,7 +142,7 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
         let grid_w = 14. + 18. * b.cols as f32;
         let grid_h = 14. + 18. * rows as f32;
         let title_w = HudBatch::text_width(atlas, &b.name);
-        let hint = !b.held && enabled("box_lock");
+        let hint = !b.held && enabled("box_lock") && enabled("box_hints");
         let footer = if !hint {
             0.
         } else if b.full {
@@ -161,7 +167,7 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
         }
         .clamp(5., (batch.width - width - 5.).max(5.));
         // Keep the grid anchored when locking removes its footer.
-        let anchor_h = if b.visible { 26. + grid_h } else { height };
+        let anchor_h = if b.visible && enabled("box_lock") && enabled("box_hints") { 26. + grid_h } else { height };
         let y = (my - 12.).clamp(5., (batch.height - anchor_h - 5.).max(5.));
         batch.fill(
             atlas,
@@ -194,7 +200,12 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch) {
                 0xffaaaaaa,
                 true,
             );
-            batch.text(atlas, "Alt: Full Preview", x, y + 24., 0xffaaaaaa, true);
+            let alt = if sodium_options::features::number("box_mode") == 3 {
+                "Shift + Alt: Compact"
+            } else {
+                "Shift + Alt: Full"
+            };
+            batch.text(atlas, alt, x, y + 24., 0xffaaaaaa, true);
             return;
         }
         let [r, g, blue] = b.color;

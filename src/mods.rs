@@ -281,9 +281,13 @@ impl Menu {
             let detail_area = Rect(right, 107., pane, bottom - 108.);
             let mut lines = Vec::new();
             let note = match GROUPS.get(*n).map(|g| g.switch) {
-                Some("m.continuity" | "m.fusion" | "m.animatica" | "grass") => {
-                    "Reload packs with F3 + T after changes."
+                Some("m.continuity" | "m.fusion" | "m.animatica" | "m.emf" | "m.etf") => {
+                    "Horizon reloads packs when you apply changes."
                 }
+                Some("grass") => "Applying block and layer changes reloads packs.",
+                Some("m.xaero_minimap") => "Y opens detailed map settings. Rebind map keys in Controls.",
+                Some("m.world_map") => "M opens the map. B creates a waypoint. U opens the list.",
+                Some("m.world_animations") => "Speed is per block type. 100% is half a second.",
                 Some("m.mod_menu") => {
                     "When disabled, use Integrations in Horizon's Mods screen to turn this back on."
                 }

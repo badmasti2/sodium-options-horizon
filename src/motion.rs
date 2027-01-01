@@ -13,11 +13,26 @@ struct Motion {
     last_seen: Option<Instant>,
     chat_first: usize,
     chat_count: u64,
+    chat_top: Option<f32>,
     message: Option<Instant>,
     edit_first: usize,
+    riding_text: usize,
     options: Option<horizon_client::options_ui::Page>,
 }
 thread_local! { static UI:RefCell<Motion>=RefCell::new(Motion::default()); }
+
+// Shift only the current name or action-bar layer, leaving the status bars in place.
+pub fn mount_message(draw: &mut HudBatch, before: bool) {
+    let lift = sodium_options::mount_hud::text_lift();
+    if lift == 0.0 { return; }
+    UI.with_borrow_mut(|ui| {
+        if before {
+            ui.riding_text = draw.vertices.len();
+        } else if let Some(batch) = draw.vertices.get_mut(ui.riding_text..) {
+            for v in batch { v.pos[1] -= lift; }
+        }
+    });
+}
 
 fn fade(v: &mut HudVertex, alpha: f32) {
     if alpha < 1.0 {
@@ -143,13 +158,54 @@ pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch) {
     }
     UI.with_borrow_mut(|ui| {
         ui.chat_first = batch.vertices.len();
+        ui.chat_top = None;
         if ui.chat_count != game.ui.chat.received {
             ui.chat_count = game.ui.chat.received;
             ui.message = Some(Instant::now());
         }
     })
 }
+pub fn chat_top() -> Option<f32> {
+    UI.with_borrow(|ui| ui.chat_top)
+}
+
 pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
+    // Keep only passive chat above the mount rows and dismount prompt.
+    // Focused chat must stay aligned with Horizon's link and hover targets.
+    let lift = if game.screen == crate::game::Screen::Playing {
+        sodium_options::mount_hud::text_lift()
+    } else {
+        0.
+    };
+    let shift = if lift > 0. { lift + 36. } else { 0. };
+    let bottom = batch.height - 40. - shift;
+    let mut chat_scale = 1.;
+    if shift > 0. {
+        UI.with_borrow(|ui| {
+            if let Some(verts) = batch.vertices.get_mut(ui.chat_first..) {
+                let mut top = bottom;
+                for v in verts {
+                    v.pos[1] -= shift;
+                    top = top.min(v.pos[1]);
+                }
+                // At large GUI scales a full chat can reach the minimap.
+                let available = bottom - (batch.height / 3.).ceil();
+                if enabled("xaero_minimap") && bottom - top > available && available > 0. {
+                    chat_scale = available / (bottom - top);
+                    batch.scale_since(ui.chat_first, 0., bottom, chat_scale, chat_scale);
+                }
+            }
+        });
+    }
+    // F3 and advancement cards follow chat. Measure just the lines painted this frame.
+    if (game.debug && enabled("better_f3"))
+        || (enabled("fancy_toasts") && game.toast_slots_used() != 0)
+    {
+        UI.with_borrow_mut(|ui| {
+            ui.chat_top = batch.vertices.get(ui.chat_first..)
+                .and_then(|vs| vs.iter().map(|v| v.pos[1]).reduce(f32::min));
+        });
+    }
     if !enabled("message_motion") && !enabled("message_fade") {
         return;
     }
@@ -161,7 +217,8 @@ pub fn message_end(game: &Game<'_>, batch: &mut HudBatch) {
             return;
         }
         let size = game.ui.chat.options.line_height() as f32 * game.ui.chat.options.scale as f32;
-        let y = batch.height - 40. - size;
+        let size = size * chat_scale;
+        let y = bottom - size;
         let alpha = if enabled("message_fade") {
             (t * std::f32::consts::FRAC_PI_2).sin()
         } else {

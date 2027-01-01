@@ -6,6 +6,7 @@ pub mod features;
 mod menu;
 mod metadata;
 mod mouse_tweaks;
+pub mod mount_hud;
 pub mod platform;
 pub mod soul;
 pub mod statistics;
@@ -59,6 +60,7 @@ pub struct Installed {
 pub struct Request {
     pub refresh: bool,
     pub refresh_chat: bool,
+    pub reload_packs: bool,
     pub history: bool,
     pub go: Option<&'static str>,
     pub click: bool,
@@ -140,8 +142,61 @@ fn only_options(screen: &mod_api::ScreenView<'_>) -> bool {
     screen.id == "options" && ACTIVE.load(Ordering::Relaxed)
 }
 
+// Horizon stages the resource overlay and prepares listeners on the same
+// loader thread. Transfer the selector table into that reload's apply step.
+// A failed prepare or a discarded pack drops it without touching live rules.
+thread_local! {
+    static NEXT_RULES: std::cell::Cell<Option<Box<dyn mod_api::ReloadApply>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+pub fn stage_entity_rules(publish: impl FnOnce() + Send + 'static) {
+    NEXT_RULES.set(Some(<dyn mod_api::ReloadApply>::new(publish)));
+}
+
+struct EntityReload;
+impl mod_api::ClientReloadListener for EntityReload {
+    fn prepare(
+        &self,
+        _: &mod_api::ClientReloadContext,
+    ) -> Result<Box<dyn mod_api::ReloadApply>, mod_api::ReloadResourceError> {
+        Ok(NEXT_RULES.take().unwrap_or_else(|| <dyn mod_api::ReloadApply>::new(|| {})))
+    }
+}
+
+#[test]
+fn discarded_entity_reload_keeps_live_rules() {
+    use std::sync::{Arc, atomic::AtomicUsize};
+    let value = Arc::new(AtomicUsize::new(1));
+    let next = |n| {
+        let value = value.clone();
+        stage_entity_rules(move || { value.store(n, Ordering::Relaxed); });
+        NEXT_RULES.take().unwrap()
+    };
+    drop(next(2));
+    let ready = next(3);
+    assert_eq!(value.load(Ordering::Relaxed), 1);
+    ready.apply();
+    assert_eq!(value.load(Ordering::Relaxed), 3);
+    assert!(NEXT_RULES.take().is_none());
+}
+
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn add_client_reload_listeners(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut mod_api::AddClientReloadListenersEvent<'_>,
+    ) {
+        if let Err(error) = event.listeners.add_listener(
+            mod_api::Identifier::parse("sodium_options:entity_rules").unwrap(),
+            mod_api::FileToIdConverter::json("sodium_options/entity_rules").unwrap(),
+            std::sync::Arc::new(EntityReload),
+        ) {
+            eprintln!("Sodium Options: could not register entity rules: {error:?}");
+        }
+    }
+
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
         mouse_tweaks::tick(host);
     }
@@ -174,6 +229,9 @@ impl Hooks for Mod {
         {
             event.value = features::enabled("eating") && features::enabled(key);
         }
+    }
+    fn hud_status_layout(&self, _: &mut dyn ClientHost, e: &mut mod_api::HudStatusLayoutEvent<'_>) {
+        mount_hud::update(e.facts, e.layout);
     }
     fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerPostEvent<'_>) {
         if event.layer == "minecraft:player_health" {
@@ -234,6 +292,19 @@ impl Hooks for Mod {
         soul::clear();
     }
     fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
+        for (key, label, binding) in [
+            ("map", "World Map", "key.keyboard.m"),
+            ("create", "New Waypoint", "key.keyboard.b"),
+            ("list", "Waypoints", "key.keyboard.u"),
+            ("settings", "Map Settings", "key.keyboard.y"),
+            ("enlarge", "Enlarge Minimap", "key.keyboard.z"),
+            ("zoom_in", "Minimap Zoom In", "key.keyboard.right.bracket"),
+            ("zoom_out", "Minimap Zoom Out", "key.keyboard.left.bracket"),
+            ("temporary", "Quick Waypoint", "key.keyboard.h"),
+        ] {
+            registrar.register_key_mapping(mod_api::KeyRegistration::new(key, binding)
+                .label(label).category("Maps and Waypoints"));
+        }
         // Resource stitching and world loading can precede the first screen event.
         let saved = |key: &str| context.setting(ID, key).ok().flatten();
         for &(key, default) in features::KEYS {

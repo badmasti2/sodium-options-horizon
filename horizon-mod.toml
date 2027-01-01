@@ -1,6 +1,6 @@
 id = "sodium_options"
 name = "Sodium Options for Horizon"
-version = "1.3.1"
+version = "1.3.4"
 description = "Sodium-style menus, chat heads, inventory controls, statistics, advancements, world management, soul fire and HUD options for Horizon."
 authors = []
 api = "0.2"
@@ -860,4 +860,222 @@ helper = "src/mixins/debug_sample.rs"
 bindings = [
  { name = "game", ty = "&Game<'_>", value = "&*self" },
  { name = "feet", ty = "[i32; 3]", value = "feet" },
+]
+
+# Horizon Atlas v0.2.0
+[[native.module]]
+id = "atlas_core"
+file = "crates/horizon-client/src/game.rs"
+name = "atlas_mod"
+source = "src/atlas/core.rs"
+
+[[native.module]]
+id = "atlas_bridge"
+file = "crates/horizon-client/src/game.rs"
+name = "atlas_bridge"
+source = "src/atlas/bridge.rs"
+
+[[native.mixin]]
+id = "atlas_key"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::input_key::Game<'_>::native_input_key"
+helper = "src/atlas/key.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "action", ty = "mod_api::KeyAction", value = "action" },
+  { name = "modifiers", ty = "u32", value = "modifiers" },
+]
+
+[[native.mixin]]
+id = "atlas_hud"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::render_gui_post::Game<'_>::native_render_gui_post"
+helper = "src/atlas/hud.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *draw" },
+  { name = "corners", ty = "&mut horizon_client::extras_hud::Corners", value = "&mut *corners" },
+]
+
+[[native.mixin]]
+id = "atlas_screen"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_render_post"
+helper = "src/atlas/screen.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *draw" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+]
+
+[[native.mixin]]
+id = "atlas_mouse"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_button_pressed_pre"
+helper = "src/atlas/mouse.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_release"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_button_released_pre"
+helper = "src/atlas/release.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_drag"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_dragged_pre"
+helper = "src/atlas/drag.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "delta", ty = "[f32; 2]", value = "delta" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_scroll"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_scrolled_pre"
+helper = "src/atlas/scroll.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "scroll", ty = "[f64; 2]", value = "scroll" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_keys"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_key_pressed_pre"
+helper = "src/atlas/keys.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "modifiers", ty = "u32", value = "modifiers" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_chars"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_char_typed_pre"
+helper = "src/atlas/chars.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "c", ty = "char", value = "c" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "atlas_camera"
+kind = "RETURN"
+target = "horizon_client::game::native_hooks::Game<'_>::native_camera_pose_now"
+helper = "src/atlas/camera.rs"
+bindings = [
+  { name = "value", ty = "(glam::DVec3, f32, f32)", value = "$value" },
+]
+
+[[native.module]]
+id = "entity_packs"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_entities"
+source = "src/entity_packs.rs"
+
+[[native.mixin]]
+id = "mount_message"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_gui_layer_pre"
+kind = "HEAD"
+helper = "src/mixins/mount_message.rs"
+bindings = [
+ { name = "layer", ty = "&str", value = "layer" },
+ { name = "draw", ty = "&mut HudBatch", value = "&mut *draw" },
+]
+
+[[native.module]]
+id = "swing"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_swing"
+source = "src/world_animations.rs"
+
+[[native.mixin]]
+id = "swing_observe"
+target = "horizon_client::game::far_terrain_edits::Game<'_>::observe_light_edits"
+kind = "HEAD"
+helper = "src/mixins/swing_observe.rs"
+bindings = [{name="game", ty="&mut Game<'_>", value="&mut *self"}]
+
+[[native.mixin]]
+id = "swing_stream"
+target = "horizon_client::game::world_update::Game<'_>::update_world"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/swing_stream.rs"
+selector = "self.advance_chunk_streaming()"
+ordinal = 0
+require = 1
+bindings = [{name="uploads",ty="(Vec<((i32,i32,i32),horizon_client::mesher::SectionMesh)>,Vec<std::sync::Arc<horizon_client::chunk::Chunk>>)",value="$value"}]
+
+[[native.mixin]]
+id = "swing_immediate"
+target = "horizon_client::game::world_update::Game<'_>::flush_immediate_meshes"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/swing_immediate.rs"
+selector = "self.streaming.mesh_immediate(&mut self.world, mode, &nearby)"
+ordinal = 0
+require = 1
+bindings = [{name="uploads",ty="Vec<((i32,i32,i32),horizon_client::mesher::SectionMesh)>",value="$value"}]
+
+[[native.mixin]]
+id = "swing_draw"
+target = "horizon_client::game::moving_pistons::Game<'_>::moving_piston_geometry"
+kind = "HEAD"
+helper = "src/mixins/swing_draw.rs"
+bindings = [
+    {name="game",ty="&Game<'_>",value="&*self"},
+    {name="camera",ty="glam::DVec3",value="camera"},
+    {name="alpha",ty="f64",value="alpha"},
+    {name="out",ty="&mut Vec<horizon_client_render::render_geometry::Vertex>",value="&mut *out"},
+]
+
+[[native.module]]
+id = "entity_rules"
+file = "crates/horizon-client/src/game.rs"
+name = "sodium_rules"
+source = "src/entity_rules.rs"
+
+[[native.mixin]]
+id = "entity_rule_matches"
+target = "horizon_client::game::random_textures::Game<'_>::tick_random_textures"
+kind = "MODIFY_EXPRESSION_VALUE"
+helper = "src/mixins/entity_rule_matches.rs"
+selector = "m.random_textures.due(&textures, id)"
+ordinal = 0
+require = 1
+bindings = [
+    {name="due", ty="bool", value="$value"},
+    {name="game", ty="&mut Game<'_>", value="&mut *self"},
+    {name="id", ty="u32", value="$local:id:0"},
+    {name="textures", ty="&horizon_optifine::random_textures::RandomTextures", value="$local_ref:textures:0"}
+]
+
+[[native.mixin]]
+id = "local_entity_flags"
+target = "horizon_client::game::lan::mob_states::Later::state"
+kind = "HEAD"
+helper = "src/mixins/local_entity_flags.rs"
+bindings = [
+    {name="game", ty="&Game<'_>", value="game"},
+    {name="mob", ty="&Mob", value="m"}
 ]

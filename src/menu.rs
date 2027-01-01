@@ -410,6 +410,11 @@ impl Menu {
             if let Some(name) = key.strip_prefix("m.") {
                 self.pending.refresh_chat |= name == "chat_heads" || name.starts_with("head_");
                 self.pending.history |= matches!(name, "more_chat_history" | "history_size");
+                // Staged models and atlases outlive the preference. Reload once per Apply.
+                self.pending.reload_packs |= matches!(
+                    name.split('_').next(),
+                    Some("emf" | "etf" | "animatica" | "anim" | "continuity" | "ctm" | "fusion")
+                ) || (name.starts_with("grass_") && name != "grass_memory");
                 host.set_setting(ID, name, &value);
                 if let Ok(n) = value.parse::<i32>() {
                     crate::features::set_number(name, n);
@@ -852,6 +857,12 @@ impl Menu {
                 // Resolve artwork from the player's own game when no project icon is bundled.
                 let name = match group.sprite {
                     "sodium" => "minecraft:sea_lantern",
+                    "mount_hud" => "minecraft:saddle",
+                    "fwa" => "minecraft:oak_door",
+                    "xaero_minimap" => "minecraft:compass",
+                    "world_map" => "minecraft:map",
+                    "emf" => "minecraft:armor_stand",
+                    "etf" => "minecraft:painting",
                     "appleskin_hzn" => "minecraft:apple",
                     "animatica" => "minecraft:clock",
                     "betterblockentities" => "minecraft:chest",

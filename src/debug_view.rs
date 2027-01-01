@@ -175,8 +175,7 @@ pub(crate) fn draw_better_f3(game: &Game<'_>, batch: &mut HudBatch, size: [u32; 
             game.settings.force_unicode,
             [batch.width as i32, batch.height as i32],
         );
-        let text_scale = number("debug_scale") as f32 / 100.;
-        let text_width = (width as f32 / text_scale) as i32;
+        let mut text_scale = number("debug_scale") as f32 / 100.;
         let inset = number("debug_margin");
         let swap = !enabled("debug_sides");
         let alpha = number("debug_alpha");
@@ -247,22 +246,54 @@ pub(crate) fn draw_better_f3(game: &Game<'_>, batch: &mut HudBatch, size: [u32; 
                 }
             }
         }
+        // Chat and toast coordinates are in HUD units. F3 can use a different scale.
+        let chat_top = crate::game::ui_motion::chat_top().unwrap_or(batch.height);
+        let slots = game.toast_slots_used();
+        let toast_bottom = slots.checked_ilog2().map_or(0, |i| (i + 1) * 32) as f32;
+        let right_top = (toast_bottom / scale).ceil() as i32;
+        let left_bottom = if chat_top < batch.height {
+            ((chat_top - 2.) / scale).floor() as i32
+        } else {
+            height
+        };
+        let gap = number("debug_gap");
+        let atlas = &game.gui.atlas;
+        if chat_top < batch.height || slots != 0 {
+            for (side, rows) in state.rows.iter().enumerate() {
+                let right = (side != 0) ^ swap;
+                let available = if right { height - right_top } else { left_bottom };
+                let mut needed = 2 * inset;
+                for row in rows {
+                    needed += if gap > 0 && row.as_ref().is_some_and(|t| atlas.font.width_text(t) as i32 == 0) {
+                        gap
+                    } else {
+                        9
+                    };
+                }
+                let fit = available as f32 / needed.max(1) as f32;
+                text_scale = text_scale.min(fit.max(1. / (batch.scale as f32 * scale)));
+            }
+        }
+        let text_width = (width as f32 / text_scale) as i32;
         let mut draws = vec![GuiDraw::Push(vec![PoseOp::Scale(
             scale * text_scale,
             scale * text_scale,
         )])];
-        let atlas = &game.gui.atlas;
         for (side, rows) in state.rows.iter().enumerate() {
             let right = (side != 0) ^ swap;
             let mut y = inset;
+            if right {
+                y += (right_top as f32 / text_scale).ceil() as i32;
+            }
+            let bottom = if right { height } else { left_bottom };
             for row in rows {
-                if y as f32 * text_scale >= height as f32 {
+                if (y + 8) as f32 * text_scale > bottom as f32 {
                     break;
                 }
                 if let Some(text) = row {
                     let w = atlas.font.width_text(text) as i32;
                     if w == 0 {
-                        y += number("debug_gap");
+                        y += gap;
                         continue;
                     }
                     let x = if right {

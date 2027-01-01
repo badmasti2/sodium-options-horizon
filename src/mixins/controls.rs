@@ -3,6 +3,7 @@
 fn head(game: &mut Game<'_>) {
     use horizon_client::options_ui::{Event, Page};
     crate::game::sodium_quit::poll(game);
+    crate::game::atlas_bridge::frame(game);
     sodium_options::soul::set_player(game.own_entity_id());
     crate::game::ui_motion::move_list(game);
     if sodium_options::features::enabled("better_f3") {
@@ -78,6 +79,9 @@ fn head(game: &mut Game<'_>) {
     }
     if request.refresh_chat {
         game.ui.chat.rescale(&game.gui.atlas);
+    }
+    if request.reload_packs {
+        game.reload_packs();
     }
     if request.click {
         game.audio.play_button_click();

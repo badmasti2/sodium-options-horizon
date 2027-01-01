@@ -13,7 +13,8 @@ fn active(host: &dyn ClientHost) -> bool {
 
 pub fn gui_layer_post(host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
     // Paint above hunger but below menus and container tooltips, respecting F1.
-    if host.hud_layer_bounds("minecraft:player_health").is_none()
+    if crate::mount_hud::hides_saturation()
+        || host.hud_layer_bounds("minecraft:player_health").is_none()
         || host.is_paused()
         || !active(host)
         || !host.setting_bool("show_saturation").unwrap_or(true)

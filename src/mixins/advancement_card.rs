@@ -39,7 +39,14 @@ fn advancement_card(
     };
     let elapsed = t.slide.origin.map_or(0., |o| o.elapsed().as_secs_f32()) * speed;
     let spacing = number("toast_padding") as f32;
-    let h = ((batch.height - 45.) / total - spacing).clamp(32., number("toast_height") as f32);
+    // Keep stacked cards above live chat without moving the hotbar or chat itself.
+    let mut bottom = batch.height - 39.;
+    if game.screen == crate::game::Screen::Playing
+        && let Some(top) = crate::game::ui_motion::chat_top()
+    {
+        bottom = bottom.min(top - 2.).max(4. + total * (32. + spacing));
+    }
+    let h = ((bottom - 6.) / total - spacing).clamp(32., number("toast_height") as f32);
     let width = (number("toast_width") as f32).min(batch.width - 4.);
     let anchor = number("toast_anchor");
     let mut x = match anchor {
@@ -48,7 +55,7 @@ fn advancement_card(
         _ => (batch.width - width) * 0.5,
     };
     let mut y = if anchor == 1 {
-        batch.height - 39. - h - before * (h + spacing)
+        bottom - h - before * (h + spacing)
     } else {
         4. + before * (h + spacing)
     };

@@ -234,6 +234,12 @@ pub fn details(id: &str) -> [&'static str; 6] {
         "soulfired" => [
             "Crystal Nest", "Crystal Nest Community License", "https://github.com/Crystal-Nest/soul-fire-d", "https://github.com/Crystal-Nest/soul-fire-d/issues", "https://github.com/Crystal-Nest/soul-fire-d", "",
         ],
+        "xaero_minimap" | "world_map" => [
+            "Nirokx, MrCloudy2", "Horizon Atlas 0.2.0 (MIT), adapted", "https://github.com/MrCloudy2/horizon-atlas/releases/tag/v0.2.0", "", "https://github.com/MrCloudy2/horizon-atlas/tree/v0.2.0", "",
+        ],
+        "emf" | "etf" => [
+            "Sodium Options contributors", "MIT (pack adapters)", "", "", "", "",
+        ],
         _ => [""; 6],
     }
 }

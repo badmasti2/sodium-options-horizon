@@ -2,6 +2,10 @@
 
 The [MIT grant](../LICENSE) covers the original Rust implementation and packaging work of this project. The default build includes the original notices for the bundled code and artwork. Project names identify compatibility and inspiration. None of the upstream teams sponsors or maintains this package.
 
+## Maps and Java pack support
+
+The map code in `src/atlas/` adapts [Horizon Atlas 0.2.0](https://github.com/MrCloudy2/horizon-atlas/releases/tag/v0.2.0). Its MIT licence and the Nirokx and MrCloudy2 notices are included in [LICENSE](../LICENSE). Xaero’s names describe the interface inspiration. The project distributes no Xaero’s binaries, code or artwork. EMF, ETF, Better Mount HUD and Fancy World Animations are native adaptations. No Java mods or test resource packs are bundled.
+
 ## Android edition
 
 The mobile package uses [horizon-native-abi](https://github.com/Rayan-XOO/horizon/tree/4bd82ed45b724f919f1c91c6fa8508906d85d981/crates/horizon-native-abi) from Horizon for Android 0.4.7. The unmodified mod-side Rust file and [upstream MIT notice](../android/abi/LICENSE) are in `android/abi`. The native package includes both MIT notices in `mixins/sodium_options_mobile/LICENSE`. The Google Android NDK is a separate build tool.

@@ -1,4 +1,18 @@
-# 1.3.1 desktop and 0.1.0 mobile verification
+# Desktop 1.3.4 verification
+
+Target: Windows x64, Horizon `nightly-2026-12-30-66610a2`, Minecraft Java Edition 26.4.1. Only isolated test profiles were used.
+
+| Artifact | Functional checks |
+| --- | --- |
+| Public launcher archive | SHA-256 `d1ef07256afbfe9800cd9bbeef316c36479830a95fd09fd92ae4a93c270c7d37`. Launcher compiled the native mod and applied its hooks. The client rendered a custom cow and distinct normal and charged creeper textures. Searching Mod Menu for entity integrations showed EMF and ETF switches. Clean exit. |
+| Precompiled Windows ZIP | Extracted the distribution, ran Prepare.ps1 against a matching local runtime and started that client in an empty profile. A terrain fixture displayed connected, repeating and random textures. Clean exit. |
+| Development package | The Rust sources match the public package. This build used extra local icons, excluded from public downloads. Four focused Rust checks passed covering settings, defaults and discarding pending reloads. Three game sessions covered the four EMF/ETF combinations, conditional models, pack reloads, Fusion materials and Fresh Animations 1.11.3. |
+
+The baby piglin and villager rendered with missing-part diagnostics. A Fusion cube also logged a generic loader warning while the native connection renderer drew the correct edge and center tiles. See [MISSING_API.md](../MISSING_API.md) for remaining limits.
+
+No benchmarks or multiplayer checks were run. Linux, macOS and Android were not tested for this update. Earlier checks below refer to their stated versions only.
+
+## Earlier 1.3.1 desktop and 0.1.0 mobile verification
 
 | Check | Result |
 | --- | --- |

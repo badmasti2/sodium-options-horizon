@@ -4,15 +4,15 @@
 
 Sodium-style video settings, a searchable Mods screen, shader and LOD controls, and everyday HUD and inventory improvements in one native Horizon mod. The interface is written in Rust and uses Horizon’s renderer and settings.
 
-**Desktop 1.3.1** · Horizon `nightly-2026-12-30-66610a2` · Minecraft Java Edition 26.4.1
+**Desktop 1.3.4** · Horizon `nightly-2026-12-30-66610a2` · Minecraft Java Edition 26.4.1
 
-[Download desktop v1.3.1](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options.hmod) · [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options_mobile.hnmod) · [Windows ZIP, source and checksums](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.1)
+[Download desktop v1.3.4](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.4/sodium_options.hmod) · [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/download/v1.3.1/sodium_options_mobile.hnmod) · [Windows ZIP, source and checksums](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.4)
 
 | Platform | File | Verification |
 | --- | --- | --- |
-| Windows x64 | `sodium_options.hmod` | Launcher build, tests and Survival inventory check |
-| Linux x86-64 (glibc) | Same desktop file | **Untested in-game.** Rust library cross-compiled |
-| macOS, Intel or Apple silicon | Same desktop file | **Untested in-game.** Both Rust targets cross-compiled |
+| Windows x64 | `sodium_options.hmod` | Launcher build and focused functional checks |
+| Linux x86-64 (glibc) | Same desktop file | **Untested in-game.** Earlier 1.3.1 library cross-compiled |
+| macOS, Intel or Apple silicon | Same desktop file | **Untested in-game.** Both targets cross-compiled for 1.3.1 |
 | Android ARM64 | [Sodium Options Mobile 0.1.0](android/README.md) | **Untested on Android.** Host tests and binary inspection only |
 
 ![Sodium-style video settings in Horizon](docs/video.png)
@@ -22,24 +22,34 @@ Sodium-style video settings, a searchable Mods screen, shader and LOD controls, 
 1. In [Horizon Launcher](https://playhorizon.dev/download), prepare `nightly-2026-12-30-66610a2` using your own game files. Close the game. On upgrade, back up your saves and move the previous mod outside the instance.
 2. Use `sodium_options.hmod` from this package or [build it locally](docs/BUILD.md). Check it against `SHA256SUMS.txt` with `sha256sum sodium_options.hmod` on Linux, `shasum -a 256 sodium_options.hmod` on macOS or `Get-FileHash .\sodium_options.hmod -Algorithm SHA256` on Windows.
 3. Open the instance folder containing `options.txt`. Place the unopened archive in `horizon-native-mods`. Keep one copy. In `horizon-mods.txt` add or update the line `mod.sodium_options:true`. Preserve the other entries.
-4. Review the native code before approving it. It runs with your user account’s permissions. Let the launcher compile the mod, then select the resulting native build. Confirm that the launcher lists `sodium_options 1.3.1` before opening a saved world.
+4. Review the native code before approving it. It runs with your user account’s permissions. Let the launcher compile the mod, then select the resulting native build. Confirm that the launcher lists `sodium_options 1.3.4` before opening a saved world.
 5. Open **Options → Video Settings**. Use the **Mods** icon to search for features and open their settings.
 
 **If the launcher warns about a missing mod, leave that world closed.** Check the selected build and restore the matching mod first.
 
 The launcher compiles the desktop archive locally. Use the matching native SDK for your machine. The optional [Windows build scripts](precompiled/README.md) are only for Windows x64.
 
+## New in 1.3.4
+
+- Added Atlas-based minimap and world map screens, radar and waypoints. Press **Y** for settings, **M** for the map, **B** to add a waypoint and **U** to see the list.
+- Added EMF and ETF resource-pack support with independent switches. More model and texture rules respond to entity data, held items, distance, light and time.
+- Expanded Fusion support for continuous, random and scrolling block textures, glow and biome tinting. Applying pack changes triggers a resource reload.
+- Added adjustable door, trapdoor and fence gate animations. Collision and interaction remain immediate.
+- Added Better Mount HUD and fixed overlapping AppleSkin overlays while riding. Smooth Swapping defaults to 250 ms for new settings. Saved durations are preserved.
+
+[Release notes](RELEASE.md) · [Verification](docs/VERIFICATION.md) · [Horizon API report](MISSING_API.md)
+
 ## Desktop controls
 
 Linux respects the configured XDG Downloads folder when **Check Downloads for Packs** is enabled. On macOS, use Command or Ctrl for search and edit shortcuts. Use Fn with F3 if your keyboard reserves the function keys for system controls.
 
-Open **Mods** to enable or disable each of the 38 built-in integrations. Switches save immediately. Use the sliders button for detailed settings, then choose **Apply** or **Undo**. If you disable Mod Menu, open the stock **Mods** screen and select **Integrations** to restore it. Separate native mod files remain managed by Horizon Launcher.
+Open **Mods** to enable or disable each of the 44 built-in integrations. Switches save immediately. Use the sliders button for detailed settings, then choose **Apply** or **Undo**. If you disable Mod Menu, open the stock **Mods** screen and select **Integrations** to restore it. Separate native mod files remain managed by Horizon Launcher.
 
 Press **F3 + M** in a world to customize BetterF3. Add, reorder or repeat 15 module types across two columns. Edit individual lines, colors, spacing, scale and graphs. **F3 + F** adjusts render distance. Hold Ctrl (or Command on Mac) for simulation distance or Shift to decrease it. Horizon supplies the readings. Java-only buffer data is unavailable and clock formats use presets.
 
 **Shift + left-drag** moves stacks between your main inventory and hotbar in either direction. In a container, drag across stacks to transfer them to the other side. A quick sweep includes slots between mouse events. Dragging back across a slot or into your inventory during the same sweep leaves the transferred stacks in place. Toggle **Mouse Tweaks → Shift Drag Quick Move** to control this behavior.
 
-**Upgrading from December 24** — In your instance, open **Settings → Installation → Game version** and select the December 30 update before building. December 24 lacks the required tooltip hook. Keep any world with a missing-mod warning closed until the launcher lists sodium_options 1.3.1.
+**Upgrading from December 24** — In your instance, open **Settings → Installation → Game version** and select the December 30 update before building. December 24 lacks the required tooltip hook. Keep any world with a missing-mod warning closed until the launcher lists sodium_options 1.3.4.
 
 [Browse the settings guide](docs/SETTINGS.md)
 
@@ -113,7 +123,7 @@ The blue burn state is tracked during play. A client installation alone cannot c
 - The new integrations use Horizon’s native UI and game data. Statistics files stay local. Custom Java module editors, online statistics sharing, mandatory pack lists and third-party screen support are outside this release.
 - The Windows in-game check used the exact desktop revision above with Mod API 0.2. Native hooks are tied to that revision. Java mod JARs cannot run in this client.
 - Horizon handles shader rendering and pack-specific options. Connected textures, animations and shaders depend on the supported formats. Some advanced LOD generator settings are unavailable.
-- Modded chat formats can obscure the sender’s identity. Fancy World Animations and Sodium Shadowy Path Blocks are not standalone ports in this release. EMF and ETF are outside its scope.
+- Modded chat formats can obscure the sender’s identity. EMF, ETF and Fusion support a subset of Java packs. ViaFabricPlus and Sodium Shadowy Path Blocks are unavailable. See [API limitations](MISSING_API.md).
 - The public package uses bundled artwork with the available notices, item icons and drawn controls. [Personal artwork](docs/BUILD.md#personal-artwork) can be supplied locally.
 - This project adds interface and visual features. **It is not intended to improve Horizon’s existing performance.** This release makes no FPS claim.
 

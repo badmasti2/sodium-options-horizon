@@ -1,28 +1,25 @@
-# Sodium Options for Horizon 1.3.1
+# Sodium Options for Horizon 1.3.4
 
-**Linux, macOS and Android are untested in-game.** Only Windows x64 has been tested in Horizon. The Android preview includes HUD and culling controls only.
+This desktop release combines 44 integrations in one native mod for Horizon `nightly-2026-12-30-66610a2` and Minecraft Java Edition 26.4.1.
 
-## Downloads
+## Changes since 1.3.1
 
-- **sodium_options.hmod** is the launcher mod for Windows x64, Linux x86-64 and macOS.
-- **sodium-options-horizon-1.3.1-windows-x64.zip** is the [precompiled alternative](precompiled/README.md). It requires a matching cached native runtime.
-- **sodium_options_mobile.hnmod** is the limited ARM64 preview for [Horizon for Android 0.4.7](https://github.com/Rayan-XOO/horizon/releases/tag/android-v0.4.7).
-- **sodium-options-horizon-1.3.1-source.zip** contains the source for both editions. Use **SHA256SUMS.txt** to verify the downloads.
+- Added Atlas-based minimap and world map screens, radar and waypoints. Press **Y** for settings, **M** for the map, **B** to add a waypoint and **U** to see the list.
+- Added EMF and ETF resource-pack support with independent switches. More model and texture rules respond to entity data, held items, distance, light and time.
+- Expanded Fusion support for continuous, random and scrolling block textures, glow and biome tinting. Applying pack changes triggers a resource reload.
+- Added adjustable door, trapdoor and fence gate animations. Collision and interaction remain immediate.
+- Added Better Mount HUD and fixed overlapping AppleSkin overlays while riding. Smooth Swapping defaults to 250 ms for new settings. Saved durations are preserved.
 
-## Desktop
+## Installation
 
-Use `sodium_options.hmod` on Horizon `nightly-2026-12-30-66610a2` for Minecraft 26.4.1. This native source archive targets Windows x64, Linux x86-64 (glibc), Intel Mac and Apple silicon. The launcher compiles it for the current machine.
+1. Close Horizon and back up your current mod. Use the matching December 30 desktop runtime.
+2. Install **sodium_options.hmod** in Horizon Launcher's native mods directory. Replace the previous copy. Keep one version enabled.
+3. Review the source before approving native code, which runs with your account permissions. Build and select the resulting version. Confirm the launcher lists **sodium_options 1.3.4** before opening a world. Leave worlds closed if the launcher warns of a missing mod.
 
-- Linux data-pack discovery respects XDG Downloads settings, including disabled folders.
-- On macOS, Command works with the existing edit, search and BetterF3 distance shortcuts.
-- Survival Shift-drag continues moving stacks after the first click in both directions.
+The **Windows x64 ZIP** is an alternative for an isolated launch with the matching cached Horizon native runtime. Read its README before use. The **source ZIP** includes the build instructions and licences. Use **SHA256SUMS.txt** to verify downloads.
 
-Close the game and back up saves. Follow the [desktop instructions](README.md#installation) to replace the old archive while preserving the mod ID. Leave any world with a missing-mod warning closed until the matching build is restored.
+## Compatibility
 
-## Android ARM64 preview
+Windows x64 was checked locally. Linux and macOS are untested for this build. The separate [Android preview](https://github.com/badmasti2/sodium-options-horizon/releases/tag/v1.3.1) is unchanged and remains untested on-device.
 
-Use `sodium_options_mobile.hnmod` with Rayan-XOO's Horizon for Android 0.4.7 and Minecraft 26.3. Follow the [mobile instructions](android/README.md) to install it. Enter `/sodium hud on` in a test world to show coordinates, chunk, facing, dimension and target information. Culling controls are optional.
-
-This separate package has a different mod ID and a smaller feature set. The mobile loader cannot run the desktop game hooks. Keep desktop worlds on the matching desktop build.
-
-See [verification and limits](docs/VERIFICATION.md), [build instructions](docs/BUILD.md) and [credits](docs/LICENCES.md). The mobile build is experimental. No performance results are claimed.
+Java pack support is partial. Fresh Animations 1.11.3 rendered both baby models despite two missing-part warnings. Fusion's native random ordering can differ from Java. ViaFabricPlus is unavailable. See the [API report](https://github.com/badmasti2/sodium-options-horizon/blob/v1.3.4/MISSING_API.md) and [test coverage](https://github.com/badmasti2/sodium-options-horizon/blob/v1.3.4/docs/VERIFICATION.md). This mod is for customization and is not intended to increase FPS.

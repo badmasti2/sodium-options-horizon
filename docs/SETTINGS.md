@@ -4,13 +4,20 @@ Open **Mods** on the title screen or pause menu. Use the switch in a row or its 
 
 ## Switches and recovery
 
-- Each of the 38 built-in integrations has its own switch. Mod Menu still lists separate Horizon mods. Manage those files and the native package itself in Horizon Launcher.
+- Each of the 44 built-in integrations has its own switch. Mod Menu still lists separate Horizon mods. Manage those files and the native package itself in Horizon Launcher.
 - To recover after switching off Mod Menu, open the stock **Mods** screen from the title screen and use **Integrations** at the bottom. Find Mod Menu and turn it on.
 - Turning off Sodium, Iris or BetterF3 restores the corresponding Horizon screen. Disabling a menu keeps the native graphics choices you made there.
 - The 3D Skin Layers, Distant Horizons, LambdaBetterGrass and Sodium Dynamic Lights switches control Horizon settings directly. The LOD and grass switches remember the previous distance and mode.
-- After changing pack features, reload resources with **F3 + T**. Reopen the world for shared data pack and soul enchantment registration changes. A pack with its own base textures keeps those textures when effects are off.
+- Pack-dependent integration changes reload resources when applied. **F3 + T** also reloads manually. Reopen the world for shared data pack and soul enchantment registration changes. A pack with its own base textures keeps those textures when effects are off.
 - Keep Delete Worlds To Trash enabled if you want recoverable deletion. Turning it off restores permanent deletion after the normal confirmation. Turning off Confirm Reset Keys removes its additional prompt.
 - The Distant Horizons screen also exposes CPU Load and Enable Cloud Rendering using Horizon controls. Distant Generator Plan and Show Generation Progress are read-only because Horizon owns terrain generation.
+
+## Maps, riding, animations and packs
+
+- **Better Mount HUD** keeps hunger below mount health and can show experience until a jump charges. AppleSkin hides its extra overlays on horseback and restores them after dismounting.
+- **Minimap and World Map** have separate switches. Press **Y** for minimap settings, hold **Z** to enlarge, **M** for the world map, **B** for a waypoint and **U** for the list. Rebind keys in Controls.
+- **Fancy World Animations** has separate door, trapdoor and gate switches. Each speed ranges from 50% to 400%. Choose easing and a visible range of 8 to 128 blocks.
+- **Entity Model Features** controls custom geometry and model rules. **Entity Texture Features** controls random textures, blinking, emissive textures, legacy folders and blink timing. Each can be disabled independently. See [known limitations](../MISSING_API.md#entity-rendering-and-resource-packs).
 
 ## BetterF3
 
@@ -238,6 +245,7 @@ Choose Fusion textures supported by Horizon's resource loader.
 | Connection Overlays | On or off | On |
 | Random Textures | On or off | On |
 | Continuous Textures | On or off | On |
+| Scrolling Textures | On or off | On |
 | Emissive Materials | On or off | On |
 | Pack Tinting | On or off | On |
 
@@ -279,7 +287,7 @@ Animate movements between inventory slots.
 | Setting | Choices or range | Default |
 | --- | --- | --- |
 | Smooth Swapping | On or off | On |
-| Animation Duration | 50–1000 ms in steps of 25 | 500 ms |
+| Animation Duration | 25–1000 ms in steps of 25 | 250 ms |
 | Motion Curve | Linear, Ease Out, Ease In / Out | Linear |
 | Split & Merged Stacks | On or off | On |
 | Player Inventory | On or off | On |
